@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: dtonpay-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dtonpay
+      POSTGRES_PASSWORD: change_me_in_local_dev
+      POSTGRES_DB: dtonpay
+    ports:
+      - '5432:5432'
+    volumes:
+      - dtonpay_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U dtonpay -d dtonpay']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  dtonpay_pgdata:

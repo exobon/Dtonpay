@@ -1,0 +1,325 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum AdminRole {
+  SUPER_ADMIN
+  ADMIN
+  SUPPORT
+}
+
+enum TaskType {
+  TELEGRAM_CHANNEL
+  TELEGRAM_GROUP
+  X_FOLLOW
+  X_POST
+  CUSTOM
+}
+
+enum VerificationMethod {
+  TELEGRAM_GET_CHAT_MEMBER
+  SELF_ATTESTATION
+  MANUAL_REVIEW
+}
+
+enum TaskCompletionStatus {
+  COMPLETED
+  PENDING_REVIEW
+  REJECTED
+}
+
+enum ReferralStatus {
+  PENDING
+  QUALIFIED
+  FLAGGED
+  REJECTED
+}
+
+enum LedgerEntryType {
+  WELCOME_REWARD
+  TASK_REWARD
+  REFERRAL_REWARD
+  CONTEST_PRIZE
+  WITHDRAWAL_RESERVE
+  WITHDRAWAL_RELEASE
+  ADMIN_ADJUSTMENT
+}
+
+enum WithdrawalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PAID
+}
+
+enum ContestStatus {
+  DRAFT
+  ACTIVE
+  ENDED
+  APPROVED
+  PAID
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+model User {
+  id                String     @id @default(uuid())
+  telegramId        BigInt     @unique
+  username          String?
+  firstName         String?
+  lastName          String?
+  languageCode      String?
+  referralCode      String     @unique
+  referredById      String?
+  referredBy        User?      @relation("UserReferrals", fields: [referredById], references: [id], onDelete: SetNull)
+  referredUsers     User[]     @relation("UserReferrals")
+  status            UserStatus @default(ACTIVE)
+  flaggedReason     String?
+  welcomeRewardedAt DateTime?
+  lastActiveAt      DateTime   @default(now())
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  taskCompletions   TaskCompletion[]
+  referralsSent     Referral[]          @relation("ReferralReferrer")
+  referralReceived  Referral?           @relation("ReferralReferred")
+  ledgerEntries     RewardLedgerEntry[]
+  withdrawals       Withdrawal[]
+  contestWins       ContestWinner[]
+  notifications     BotNotification[]
+
+  @@index([status])
+  @@index([referredById])
+  @@index([createdAt])
+}
+
+model AdminUser {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String
+  name         String
+  role         AdminRole @default(SUPPORT)
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  auditLogs           AdminAuditLog[]
+  reviewedWithdrawals Withdrawal[]    @relation("WithdrawalReviewer")
+  paidWithdrawals     Withdrawal[]    @relation("WithdrawalPayer")
+  approvedContests    Contest[]       @relation("ContestApprover")
+
+  @@index([role])
+  @@index([isActive])
+}
+
+model Task {
+  id                 String             @id @default(uuid())
+  title              String
+  description        String
+  instructions       String?
+  type               TaskType
+  verificationMethod VerificationMethod
+  targetUrl          String?
+  telegramChatId     String?
+  rewardNano         BigInt             @default(0)
+  sortOrder          Int                @default(0)
+  isActive           Boolean            @default(true)
+  isArchived         Boolean            @default(false)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  completions TaskCompletion[]
+
+  @@index([isActive, isArchived, sortOrder])
+  @@index([type])
+}
+
+model TaskCompletion {
+  id                 String               @id @default(uuid())
+  userId             String
+  taskId             String
+  user               User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  task               Task                 @relation(fields: [taskId], references: [id], onDelete: Restrict)
+  verificationMethod VerificationMethod
+  status             TaskCompletionStatus @default(COMPLETED)
+  evidence           String?
+  rewardNanoSnapshot BigInt               @default(0)
+  completedAt        DateTime             @default(now())
+
+  @@unique([userId, taskId])
+  @@index([taskId])
+  @@index([completedAt])
+}
+
+model Referral {
+  id                 String         @id @default(uuid())
+  referrerId         String
+  referredId         String         @unique
+  referrer           User           @relation("ReferralReferrer", fields: [referrerId], references: [id], onDelete: Restrict)
+  referred           User           @relation("ReferralReferred", fields: [referredId], references: [id], onDelete: Restrict)
+  status             ReferralStatus @default(PENDING)
+  rewardNanoSnapshot BigInt         @default(0)
+  flagReason         String?
+  qualifiedAt        DateTime?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  @@index([referrerId, status])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model RewardLedgerEntry {
+  id             String          @id @default(uuid())
+  userId         String
+  user           User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  type           LedgerEntryType
+  /// Positive integer nanoTON for credits, negative integer nanoTON for debits/reservations.
+  amountNano     BigInt
+  idempotencyKey String          @unique
+  description    String
+  referenceType  String?
+  referenceId    String?
+  metadata       Json?
+  createdAt      DateTime        @default(now())
+
+  @@index([userId, createdAt])
+  @@index([type])
+  @@index([referenceType, referenceId])
+}
+
+model Withdrawal {
+  id             String           @id @default(uuid())
+  userId         String
+  user           User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  amountNano     BigInt
+  walletAddress  String
+  status         WithdrawalStatus @default(PENDING)
+  adminNote      String?
+  txReference    String?
+  paymentNote    String?
+  idempotencyKey String           @unique
+  reviewedById   String?
+  reviewedBy     AdminUser?       @relation("WithdrawalReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt     DateTime?
+  paidById       String?
+  paidBy         AdminUser?       @relation("WithdrawalPayer", fields: [paidById], references: [id], onDelete: SetNull)
+  paidAt         DateTime?
+  flaggedReason  String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@index([userId, status])
+  @@index([status, createdAt])
+  @@index([walletAddress])
+}
+
+model CampaignSettings {
+  id                                  Int      @id @default(1)
+  campaignName                        String   @default("Dtonpay TON Airdrop")
+  welcomeRewardNano                   BigInt   @default(3000000)
+  referralRewardNano                  BigInt   @default(5000000)
+  minWithdrawalNano                   BigInt   @default(3000000)
+  /// Display value only — NOT proof that funds are deposited on-chain.
+  displayRewardPoolNano               BigInt   @default(1000000000000)
+  /// Display value only — NOT proof that funds are deposited on-chain.
+  contestPrizePoolNano                BigInt   @default(150000000000)
+  contestWinnerCount                  Int      @default(10)
+  requireTaskForReferralQualification Boolean  @default(true)
+  minTasksForReferralQualification    Int      @default(1)
+  minTasksForWelcomeReward            Int      @default(0)
+  welcomeMessage                      String   @default("Welcome to Dtonpay TON Airdrop! Complete tasks, invite friends, and track your rewards transparently.")
+  rulesMessage                        String   @default("Rules: 1) One account per person. 2) Referral rewards require qualification. 3) X tasks use honest self-attestation unless an API is configured. 4) All withdrawals are manually reviewed and processed by admins. 5) Displayed reward pools are campaign targets, not proof of on-chain funding.")
+  payoutNoticeMessage                 String   @default("Manual admin processing: Withdrawals are NOT instant. Requests remain PENDING until an administrator reviews them and confirms a real external transfer.")
+  isPoolFundingVerified               Boolean  @default(false)
+  fundingVerificationNote             String?
+  updatedAt                           DateTime @updatedAt
+}
+
+model Contest {
+  id                  String        @id @default(uuid())
+  title               String
+  description         String?
+  prizePoolNano       BigInt
+  winnerCount         Int           @default(10)
+  startsAt            DateTime
+  endsAt              DateTime
+  status              ContestStatus @default(DRAFT)
+  eligibilityRule     String?
+  prizeAllocationJson Json?
+  approvedById        String?
+  approvedBy          AdminUser?    @relation("ContestApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt          DateTime?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  winners ContestWinner[]
+
+  @@index([status, startsAt, endsAt])
+}
+
+model ContestWinner {
+  id                 String   @id @default(uuid())
+  contestId          String
+  userId             String
+  contest            Contest  @relation(fields: [contestId], references: [id], onDelete: Cascade)
+  user               User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  rank               Int
+  qualifiedReferrals Int
+  prizeNano          BigInt
+  creditedLedgerId   String?
+  createdAt          DateTime @default(now())
+
+  @@unique([contestId, userId])
+  @@unique([contestId, rank])
+  @@index([userId])
+}
+
+model AdminAuditLog {
+  id         String    @id @default(uuid())
+  adminId    String
+  admin      AdminUser @relation(fields: [adminId], references: [id], onDelete: Restrict)
+  action     String
+  entityType String
+  entityId   String?
+  details    Json?
+  ipAddress  String?
+  createdAt  DateTime  @default(now())
+
+  @@index([adminId, createdAt])
+  @@index([entityType, entityId])
+  @@index([action])
+}
+
+model BotNotification {
+  id         String             @id @default(uuid())
+  userId     String?
+  user       User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  telegramId BigInt
+  eventType  String
+  message    String
+  status     NotificationStatus @default(PENDING)
+  attempts   Int                @default(0)
+  lastError  String?
+  sentAt     DateTime?
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+
+  @@index([status, createdAt])
+  @@index([userId])
+}

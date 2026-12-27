@@ -1,0 +1,37 @@
+{
+  "name": "dtonpay-airdrop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TON Airdrop Telegram Bot, REST API, and Web Admin Dashboard (Phase 1)",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev:api": "pnpm --filter @dtonpay/api dev",
+    "dev:bot": "pnpm --filter @dtonpay/bot dev",
+    "dev:admin": "pnpm --filter @dtonpay/admin dev",
+    "build": "pnpm --filter @dtonpay/shared build && pnpm --filter @dtonpay/database build && pnpm --filter @dtonpay/api build && pnpm --filter @dtonpay/bot build && pnpm --filter @dtonpay/admin build",
+    "build:packages": "pnpm --filter @dtonpay/shared build && pnpm --filter @dtonpay/database build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,md}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json,md}\"",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:validate": "pnpm --filter @dtonpay/database prisma:validate",
+    "db:generate": "pnpm --filter @dtonpay/database prisma:generate",
+    "db:migrate": "pnpm --filter @dtonpay/database prisma:migrate",
+    "db:migrate:deploy": "pnpm --filter @dtonpay/database prisma:migrate:deploy",
+    "db:seed": "pnpm --filter @dtonpay/database seed",
+    "db:bootstrap-admin": "pnpm --filter @dtonpay/database bootstrap-admin"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.20.0",
+    "eslint": "^9.20.0",
+    "prettier": "^3.5.1",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.24.0",
+    "vitest": "^3.0.5"
+  }
+}

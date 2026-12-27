@@ -1,0 +1,38 @@
+{
+  "name": "@dtonpay/database",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "prisma generate && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prisma:validate": "prisma validate",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev",
+    "prisma:migrate:deploy": "prisma migrate deploy",
+    "seed": "tsx src/seed.ts",
+    "bootstrap-admin": "tsx src/bootstrap-admin.ts",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@dtonpay/shared": "workspace:*",
+    "@prisma/client": "^6.5.0",
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^16.4.7"
+  },
+  "devDependencies": {
+    "@types/bcryptjs": "^2.4.6",
+    "@types/node": "^22.13.4",
+    "prisma": "^6.5.0",
+    "tsx": "^4.19.3"
+  }
+}
