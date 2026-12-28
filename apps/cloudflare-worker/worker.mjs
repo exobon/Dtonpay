@@ -2754,43 +2754,13 @@ function renderLandingHtml(env, stats) {
             <span>Telegram Channel Tasks</span>
             <span class="badge badge-ton">Instant Telegram Verification</span>
           </h3>
-          <div class="task-grid-tg">
-            <a class="t-card" href="https://t.me/golden_age_MD" target="_blank" rel="noopener noreferrer">
+          <div class="task-grid-tg" style="grid-template-columns: 1fr">
+            <a class="t-card" href="https://t.me/RewardsBoys" target="_blank" rel="noopener noreferrer">
               <div class="t-left">
                 <span class="t-icon tg"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.8 4.6c.3-.9-.5-1.7-1.4-1.4L2.9 9.9c-1 .4-.9 1.8.1 2.1l4.5 1.4 1.7 5.3c.3.9 1.4 1.1 2 .4l2.5-2.5 4.6 3.4c.8.6 1.9.1 2.1-.8L21.8 4.6ZM9.3 13.1l8.6-5.4c.2-.1.4.2.2.3l-7.1 6.4-.3 3.2-1.4-4.5Z"/></svg></span>
                 <div style="min-width:0">
-                  <div class="t-title">@golden_age_MD</div>
-                  <div class="t-sub">Required to Qualify • Instant Check</div>
-                </div>
-              </div>
-              <span class="badge badge-ton">TG Verify</span>
-            </a>
-            <a class="t-card" href="https://t.me/crypyooooo" target="_blank" rel="noopener noreferrer">
-              <div class="t-left">
-                <span class="t-icon tg"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.8 4.6c.3-.9-.5-1.7-1.4-1.4L2.9 9.9c-1 .4-.9 1.8.1 2.1l4.5 1.4 1.7 5.3c.3.9 1.4 1.1 2 .4l2.5-2.5 4.6 3.4c.8.6 1.9.1 2.1-.8L21.8 4.6ZM9.3 13.1l8.6-5.4c.2-.1.4.2.2.3l-7.1 6.4-.3 3.2-1.4-4.5Z"/></svg></span>
-                <div style="min-width:0">
-                  <div class="t-title">@crypyooooo</div>
-                  <div class="t-sub">Required to Qualify • Instant Check</div>
-                </div>
-              </div>
-              <span class="badge badge-ton">TG Verify</span>
-            </a>
-            <a class="t-card" href="https://t.me/AirdropsBrotherOfficial" target="_blank" rel="noopener noreferrer">
-              <div class="t-left">
-                <span class="t-icon tg"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.8 4.6c.3-.9-.5-1.7-1.4-1.4L2.9 9.9c-1 .4-.9 1.8.1 2.1l4.5 1.4 1.7 5.3c.3.9 1.4 1.1 2 .4l2.5-2.5 4.6 3.4c.8.6 1.9.1 2.1-.8L21.8 4.6ZM9.3 13.1l8.6-5.4c.2-.1.4.2.2.3l-7.1 6.4-.3 3.2-1.4-4.5Z"/></svg></span>
-                <div style="min-width:0">
-                  <div class="t-title">@AirdropsBrotherOfficial</div>
-                  <div class="t-sub">Required to Qualify • Instant Check</div>
-                </div>
-              </div>
-              <span class="badge badge-ton">TG Verify</span>
-            </a>
-            <a class="t-card" href="https://t.me/PayoutsHelper" target="_blank" rel="noopener noreferrer">
-              <div class="t-left">
-                <span class="t-icon tg"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.8 4.6c.3-.9-.5-1.7-1.4-1.4L2.9 9.9c-1 .4-.9 1.8.1 2.1l4.5 1.4 1.7 5.3c.3.9 1.4 1.1 2 .4l2.5-2.5 4.6 3.4c.8.6 1.9.1 2.1-.8L21.8 4.6ZM9.3 13.1l8.6-5.4c.2-.1.4.2.2.3l-7.1 6.4-.3 3.2-1.4-4.5Z"/></svg></span>
-                <div style="min-width:0">
-                  <div class="t-title">@PayoutsHelper</div>
-                  <div class="t-sub">Required to Qualify • Instant Check</div>
+                  <div class="t-title">@RewardsBoys</div>
+                  <div class="t-sub">Official Channel • Required to Qualify • Instant Check</div>
                 </div>
               </div>
               <span class="badge badge-ton">TG Verify</span>
