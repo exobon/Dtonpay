@@ -585,6 +585,7 @@ async function handleTelegramUpdate(update, env) {
         .all();
       const tgTasks = (activeTasks || []).filter((t) => t.type === 'TELEGRAM_CHANNEL');
       const xTasks = (activeTasks || []).filter((t) => t.type === 'X_FOLLOW');
+      const igTasks = (activeTasks || []).filter((t) => t.type === 'INSTAGRAM_FOLLOW');
       const poolNote = reg.settings.isPoolFundingVerified ? 'verified' : 'display target';
       const lines = [
         `🪂 <b>${escapeHtml(reg.settings.campaignName)}</b>`,
@@ -614,8 +615,14 @@ async function handleTelegramUpdate(update, env) {
         }
       }
       if (xTasks.length) {
-        lines.push(``, `✔️ <b>Follow our X (Twitter) Accounts</b> <i>(Self-Attested)</i>:`);
+        lines.push(``, `✔️ <b>Follow our X (Twitter) Account${xTasks.length > 1 ? 's' : ''}</b> <i>(Self-Attested)</i>:`);
         for (const t of xTasks) {
+          lines.push(`🔹 ${escapeHtml(t.target_url || t.title)}`);
+        }
+      }
+      if (igTasks.length) {
+        lines.push(``, `✔️ <b>Follow our Instagram Account${igTasks.length > 1 ? 's' : ''}</b> <i>(Self-Attested)</i>:`);
+        for (const t of igTasks) {
           lines.push(`🔹 ${escapeHtml(t.target_url || t.title)}`);
         }
       }
@@ -2896,16 +2903,26 @@ function renderLandingHtml(env, stats) {
           </div>
 
           <h3 class="task-group-title" style="margin-top: 28px">
-            <span>X (Twitter) Follow Tasks</span>
+            <span>X &amp; Instagram Follow Tasks</span>
             <span class="badge badge-self">Self-Attested</span>
           </h3>
-          <div class="task-grid-x" style="grid-template-columns: 1fr">
+          <div class="task-grid-x" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr))">
             <a class="t-card" href="https://x.com/Digiably365" target="_blank" rel="noopener noreferrer">
               <div class="t-left">
                 <span class="t-icon x"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></span>
                 <div style="min-width:0">
                   <div class="t-title">@Digiably365</div>
-                  <div class="t-sub">Official X Account • Required to Qualify • Follow</div>
+                  <div class="t-sub">Official X Account • Follow</div>
+                </div>
+              </div>
+              <span class="badge badge-self">Self-Attest</span>
+            </a>
+            <a class="t-card" href="https://www.instagram.com/digiably" target="_blank" rel="noopener noreferrer">
+              <div class="t-left">
+                <span class="t-icon" style="background:linear-gradient(135deg,#f58529,#dd2a7b,#8134af);color:#fff"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg></span>
+                <div style="min-width:0">
+                  <div class="t-title">@digiably</div>
+                  <div class="t-sub">Official Instagram • Follow</div>
                 </div>
               </div>
               <span class="badge badge-self">Self-Attest</span>
