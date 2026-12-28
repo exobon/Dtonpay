@@ -150,6 +150,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
         --line-strong: rgba(186, 224, 252, 0.28);
         --ton-soft: rgba(0, 152, 234, 0.18);
         --ton-soft-border: rgba(56, 189, 248, 0.35);
+        --ton-dark: #38bdf8;
         --green-bg: rgba(15, 159, 110, 0.2);
         --amber-bg: rgba(245, 158, 11, 0.16);
         --amber-tx: #fbbf24;
@@ -159,7 +160,8 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
       body { transition: background-color 0.22s ease, color 0.22s ease; }
       [data-theme="dark"] body { background: var(--bg); color: var(--ink); }
       [data-theme="dark"] .site-header,
-      [data-theme="dark"] header { background: rgba(7, 17, 30, 0.9) !important; border-color: var(--line) !important; }
+      [data-theme="dark"] header { background: rgba(7, 17, 30, 0.92) !important; border-color: var(--line) !important; }
+      [data-theme="dark"] .mobile-cta-dock { background: rgba(7, 17, 30, 0.96) !important; border-top-color: var(--line) !important; }
       [data-theme="dark"] .step-card,
       [data-theme="dark"] .neo-card,
       [data-theme="dark"] .lb-card,
@@ -908,7 +910,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
         justify-content: space-between;
         padding: 9px 0;
         font-size: 14px;
-        border-bottom: 1px dashed #e2ecf5;
+        border-bottom: 1px dashed var(--line);
         gap: 10px;
       }
 
