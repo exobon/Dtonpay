@@ -580,39 +580,56 @@ async function handleTelegramUpdate(update, env) {
         languageCode: from.language_code,
         referralCode: refCode,
       });
-      const displayName = escapeHtml(from.first_name || from.username || 'there');
-      const poolNote = reg.settings.isPoolFundingVerified
-        ? 'verified by admin'
-        : 'target only — not on-chain proof';
+      const { results: activeTasks } = await db
+        .prepare('SELECT * FROM tasks WHERE is_active = 1 AND is_archived = 0 ORDER BY sort_order ASC')
+        .all();
+      const tgTasks = (activeTasks || []).filter((t) => t.type === 'TELEGRAM_CHANNEL');
+      const xTasks = (activeTasks || []).filter((t) => t.type === 'X_FOLLOW');
+      const poolNote = reg.settings.isPoolFundingVerified ? 'verified' : 'display target';
       const lines = [
-        `💎 <b>${escapeHtml(reg.settings.campaignName)}</b>`,
+        `🪂 <b>${escapeHtml(reg.settings.campaignName)}</b>`,
         ``,
-        `Hey <b>${displayName}</b> 👋, welcome aboard!`,
+        `🎁 Welcome Bonus: <b>${escapeHtml(reg.settings.welcomeRewardTon)} TON</b>` +
+          (reg.welcomeCredited ? ` <i>(credited ✅)</i>` : ''),
+        `👥 Referral: <b>${escapeHtml(reg.settings.referralRewardTon)} TON</b> <i>(per qualified user)</i>`,
+        `📤 Min. Withdrawal: <b>${escapeHtml(reg.settings.minWithdrawalTon)} TON</b>`,
         ``,
-        `<blockquote>${escapeHtml(reg.settings.welcomeMessage)}</blockquote>`,
+        `🎁 Reward Pool: <b>${escapeHtml(reg.settings.displayRewardPoolTon)} TON</b> <i>(${poolNote})</i>`,
+        `🏆 Winners: For all valid users`,
+        `🏆 Top ${escapeHtml(reg.settings.contestWinnerCount)} Referrals will share <b>${escapeHtml(reg.settings.contestPrizePoolTon)} TON</b> <i>(${poolNote})</i>`,
+        `🛡 Distribution: <i>Manual admin processing (not instant)</i>`,
         ``,
-        `<b>┌ Account Summary</b>`,
-        `│ 💰 Balance: <code>${escapeHtml(reg.balance.availableTon)} TON</code>`,
-        reg.welcomeCredited
-          ? `│ 🎁 Welcome Bonus: <code>+${escapeHtml(reg.settings.welcomeRewardTon)} TON</code> credited!`
-          : null,
-        `│ 🔥 Daily Check-In: Up to <code>0.002 TON/day</code>`,
-        `│ 👥 Referral Bonus: <code>${escapeHtml(reg.settings.referralRewardTon)} TON</code> / qualified`,
-        `│ 🔑 Min Withdrawal: <code>${escapeHtml(reg.settings.minWithdrawalTon)} TON</code>`,
-        `<b>└</b>`,
-        reg.referralNote ? `\nℹ️ <i>${escapeHtml(reg.referralNote)}</i>` : null,
-        ``,
-        `🏆 Displayed Pool: <b>${escapeHtml(reg.settings.displayRewardPoolTon)} TON</b> <i>(${poolNote})</i>`,
-        `🛡 Payouts: <i>Manual admin processing (not instant)</i>`,
-        ``,
-        `Tap a button below to get started ↓`,
-      ].filter((l) => l !== null);
+        `———————————————`,
+        `📝 <b>Mandatory Tasks:</b>`,
+      ];
+      if (tgTasks.length) {
+        lines.push(``, `✔️ <b>Join our Telegram Channel${tgTasks.length > 1 ? 's' : ''}:</b>`);
+        for (const t of tgTasks) {
+          const label = t.telegram_chat_id || t.title;
+          lines.push(
+            t.target_url
+              ? `🔹 <a href="${escapeHtml(t.target_url)}">${escapeHtml(label)}</a>`
+              : `🔹 ${escapeHtml(label)}`,
+          );
+        }
+      }
+      if (xTasks.length) {
+        lines.push(``, `✔️ <b>Follow our X (Twitter) Accounts</b> <i>(Self-Attested)</i>:`);
+        for (const t of xTasks) {
+          lines.push(`🔹 ${escapeHtml(t.target_url || t.title)}`);
+        }
+      }
+      lines.push(`———————————————`);
+      if (reg.referralNote) lines.push(``, `ℹ️ <i>${escapeHtml(reg.referralNote)}</i>`);
+      lines.push(``, `✅ Click below button to verify your entry and proceed further.`);
       await tgCall(token, 'sendMessage', {
         chat_id: chatId,
         text: lines.join('\n'),
         parse_mode: 'HTML',
         disable_web_page_preview: true,
-        reply_markup: mainMenuKb(),
+        reply_markup: {
+          inline_keyboard: [[{ text: 'Done ✅ Check Now', callback_data: 'start:check' }]],
+        },
       });
       return;
     }
@@ -749,6 +766,98 @@ async function handleTelegramUpdate(update, env) {
       await tgCall(token, 'sendMessage', {
         chat_id: chatId,
         text: 'Please send /start first to register.',
+      });
+      return;
+    }
+
+    if (data === 'start:check') {
+      const { results: tgTasks } = await db
+        .prepare(
+          "SELECT * FROM tasks WHERE type = 'TELEGRAM_CHANNEL' AND is_active = 1 AND is_archived = 0 ORDER BY sort_order ASC",
+        )
+        .all();
+      const missing = [];
+      const settings = await getSettings(db);
+      for (const t of tgTasks || []) {
+        if (t.verification_method === 'TELEGRAM_GET_CHAT_MEMBER' && t.telegram_chat_id) {
+          const ch = await tgCall(token, 'getChatMember', {
+            chat_id: t.telegram_chat_id,
+            user_id: Number(tgId),
+          });
+          if (!ch?.ok || !['member', 'administrator', 'creator'].includes(ch?.result?.status)) {
+            missing.push(t.telegram_chat_id);
+            continue;
+          }
+          const already = await db
+            .prepare('SELECT id FROM task_completions WHERE user_id = ? AND task_id = ?')
+            .bind(user.id, t.id)
+            .first();
+          if (!already) {
+            await db
+              .prepare(
+                'INSERT INTO task_completions (id, user_id, task_id, verification_method, status, evidence, reward_nano_snapshot, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+              )
+              .bind(
+                crypto.randomUUID(),
+                user.id,
+                t.id,
+                t.verification_method,
+                'COMPLETED',
+                `verified:${ch.result.status}`,
+                t.reward_nano,
+                nowIso(),
+              )
+              .run();
+            if (BigInt(t.reward_nano) > 0n) {
+              await creditLedgerOnce(db, {
+                userId: user.id,
+                type: 'TASK_REWARD',
+                amountNano: BigInt(t.reward_nano),
+                idempotencyKey: `task:${user.id}:${t.id}`,
+                description: `Task: ${t.title}`,
+                refType: 'TASK',
+                refId: t.id,
+              });
+            }
+          }
+        }
+      }
+      if (missing.length) {
+        await tgCall(token, 'sendMessage', {
+          chat_id: chatId,
+          text: [
+            '⚠️ <b>Verification Incomplete</b>',
+            '',
+            'Please join the required Telegram channel(s) first:',
+            ...missing.map((m) => `🔹 ${escapeHtml(m)}`),
+            '',
+            'After joining, tap <b>Done ✅ Check Now</b> again.',
+          ].join('\n'),
+          parse_mode: 'HTML',
+          reply_markup: {
+            inline_keyboard: [[{ text: 'Done ✅ Check Now', callback_data: 'start:check' }]],
+          },
+        });
+        return;
+      }
+      const qual = await tryQualifyReferral(db, user.id, settings);
+      if (qual && qual.referrerTelegramId) {
+        await tgCall(token, 'sendMessage', {
+          chat_id: qual.referrerTelegramId,
+          text: `🎉 Your referral just verified! +${qual.amountTon} TON credited to your balance.`,
+        }).catch(() => {});
+      }
+      const bal = await getUserBalance(db, user.id);
+      await tgCall(token, 'sendMessage', {
+        chat_id: chatId,
+        text: [
+          '✅ <b>Verification Complete!</b>',
+          '',
+          `💰 Available Balance: <code>${escapeHtml(bal.availableTon)} TON</code>`,
+          'Use the menu below to claim Daily Check-In, view tasks, invite friends, or request a withdrawal.',
+        ].join('\n'),
+        parse_mode: 'HTML',
+        reply_markup: mainMenuKb(),
       });
       return;
     }
