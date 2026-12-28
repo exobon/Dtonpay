@@ -3116,149 +3116,1293 @@ function renderLegalPage(title, sections, env) {
 
 function renderAdminHtml() {
   return `<!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230098EA'/%3E%3Cpath d='M16 25.6L6.6 10c-.7-1.1.1-2.5 1.4-2.5h16c1.3 0 2.1 1.4 1.4 2.5L16 25.6z' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M16 7.5v18.1' stroke='%23fff' stroke-width='2.1' stroke-linecap='round'/%3E%3C/svg%3E" />
-    <title>Dtonpay Admin Console</title>
-    <link
-      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@700;800&display=swap"
-      rel="stylesheet"
-    />
+    <title>Dtonpay Admin — Control Center</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <style>
-      *{box-sizing:border-box;margin:0;padding:0}
-      html,body{overflow-x:clip}
-      body{font-family:Inter,system-ui,sans-serif;background:#F7FAFD;color:#071426;min-height:100vh}
-      h1,h2,.b{font-family:'Space Grotesk',Inter,sans-serif}
-      .w{max-width:1120px;margin:0 auto;padding:24px}
-      .c{background:#fff;border:1.5px solid #D4E2EE;border-radius:16px;padding:20px;margin-bottom:14px}
-      .neo{border:2.5px solid #071426;box-shadow:6px 6px 0 #0098EA;border-radius:20px}
-      .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
-      .b{padding:9px 16px;border-radius:999px;border:1.5px solid #0077C2;background:linear-gradient(135deg,#2AABEE,#0088CC);color:#fff;font-weight:700;cursor:pointer;font-size:.84rem;text-decoration:none;display:inline-flex;align-items:center}
-      .bd{background:#071426;color:#fff;border-color:#071426}.bs{background:#fff;color:#071426;border-color:#B6CDE0}
-      .fg{display:grid;gap:6px;margin-bottom:12px}
-      .fl{font-size:13px;font-weight:600;color:#071426}
-      .pw-wrap{position:relative;display:flex;align-items:center}
-      input{padding:10px 12px;border:1.5px solid #D4E2EE;border-radius:10px;width:100%;font-size:.9rem;background:#fff;color:#071426}
-      input:focus{outline:none;border-color:#0098EA;box-shadow:0 0 0 3px rgba(0,152,234,.14)}
-      .pw-wrap input{padding-right:44px}
-      .pw-toggle{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:transparent;border:none;color:#4B5D73;cursor:pointer;padding:6px;border-radius:8px;display:grid;place-items:center}
-      .pw-toggle:hover{color:#071426;background:#EEF6FC}
-      table{width:100%;border-collapse:collapse;font-size:.85rem}
-      th{font-size:.72rem;text-transform:uppercase;color:#4B5D73;font-family:'IBM Plex Mono',monospace}
-      th,td{padding:11px;border-bottom:1px solid #D4E2EE;text-align:left}
-      .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
-      .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid #D4E2EE;flex-wrap:wrap;gap:10px}
-      .er{background:#FEE2E2;border:1px solid #DC2626;color:#991B1B;padding:10px;border-radius:10px;margin-bottom:12px;font-size:.84rem}
-      .tbl-scroll{overflow-x:auto}
+      :root {
+        --bg: #f5f5f7;
+        --bg-elev: rgba(255, 255, 255, 0.82);
+        --card: #ffffff;
+        --card-2: #fbfbfd;
+        --ink: #1d1d1f;
+        --muted: #6e6e73;
+        --subtle: #86868b;
+        --line: rgba(0, 0, 0, 0.08);
+        --line-strong: rgba(0, 0, 0, 0.14);
+        --accent: #007aff;
+        --ton: #0098ea;
+        --accent-soft: rgba(0, 122, 255, 0.10);
+        --green: #34c759;
+        --green-soft: rgba(52, 199, 89, 0.14);
+        --amber: #ff9500;
+        --amber-soft: rgba(255, 149, 0, 0.15);
+        --red: #ff3b30;
+        --red-soft: rgba(255, 59, 48, 0.13);
+        --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 14px rgba(0, 0, 0, 0.03);
+        --shadow-md: 0 8px 30px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.04);
+        --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.16);
+        --radius: 18px;
+        --radius-sm: 11px;
+        --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
+        --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, monospace;
+      }
+      [data-theme="dark"] {
+        --bg: #000000;
+        --bg-elev: rgba(28, 28, 30, 0.78);
+        --card: #1c1c1e;
+        --card-2: #242426;
+        --ink: #f5f5f7;
+        --muted: #a1a1a6;
+        --subtle: #8e8e93;
+        --line: rgba(255, 255, 255, 0.10);
+        --line-strong: rgba(255, 255, 255, 0.18);
+        --accent: #0a84ff;
+        --ton: #29b6f6;
+        --accent-soft: rgba(10, 132, 255, 0.18);
+        --green: #30d158;
+        --green-soft: rgba(48, 209, 88, 0.18);
+        --amber: #ff9f0a;
+        --amber-soft: rgba(255, 159, 10, 0.18);
+        --red: #ff453a;
+        --red-soft: rgba(255, 69, 58, 0.18);
+        --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 16px rgba(0, 0, 0, 0.25);
+        --shadow-md: 0 10px 34px rgba(0, 0, 0, 0.48);
+        --shadow-lg: 0 28px 72px rgba(0, 0, 0, 0.72);
+      }
+
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body { height: 100%; overflow-x: clip; }
+      body {
+        font-family: var(--font);
+        background: var(--bg);
+        color: var(--ink);
+        -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
+        font-size: 14px;
+        line-height: 1.45;
+      }
+      button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+      a { color: inherit; text-decoration: none; }
+      .mono { font-family: var(--mono); font-size: 12.5px; }
+      .num { font-variant-numeric: tabular-nums; }
+
+      /* Login Screen */
+      .login-bg {
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background:
+          radial-gradient(640px 420px at 20% 10%, rgba(0, 152, 234, 0.14), transparent 60%),
+          radial-gradient(520px 380px at 85% 90%, rgba(42, 171, 238, 0.12), transparent 60%),
+          var(--bg);
+      }
+      .login-card {
+        width: 100%;
+        max-width: 410px;
+        background: var(--bg-elev);
+        backdrop-filter: blur(28px) saturate(180%);
+        -webkit-backdrop-filter: blur(28px) saturate(180%);
+        border: 1px solid var(--line);
+        border-radius: 26px;
+        padding: 36px 30px;
+        box-shadow: var(--shadow-md);
+      }
+      .brand-mark {
+        width: 42px; height: 42px; border-radius: 12px;
+        background: linear-gradient(145deg, #2aabee, #0077c2);
+        color: #fff; display: grid; place-items: center;
+        box-shadow: 0 6px 18px rgba(0, 136, 204, 0.30);
+        flex-shrink: 0;
+      }
+      .brand-mark.sm { width: 32px; height: 32px; border-radius: 9px; }
+
+      /* Shell Layout */
+      .shell { display: flex; min-height: 100vh; }
+      .sidebar {
+        width: 248px;
+        flex-shrink: 0;
+        position: sticky;
+        top: 0;
+        height: 100vh;
+        padding: 18px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        background: var(--bg-elev);
+        backdrop-filter: blur(24px) saturate(180%);
+        -webkit-backdrop-filter: blur(24px) saturate(180%);
+        border-right: 1px solid var(--line);
+        z-index: 40;
+      }
+      .sb-brand {
+        display: flex; align-items: center; gap: 10px;
+        padding: 6px 8px;
+      }
+      .sb-title { font-weight: 700; font-size: 15px; letter-spacing: -0.02em; line-height: 1.1; }
+      .sb-sub { font-size: 11px; color: var(--subtle); font-weight: 500; }
+      .sb-group-label {
+        font-size: 11px; font-weight: 600; color: var(--subtle);
+        text-transform: uppercase; letter-spacing: 0.05em;
+        padding: 4px 10px 2px;
+      }
+      .sb-nav { display: flex; flex-direction: column; gap: 2px; flex: 1; overflow-y: auto; }
+      .nav-item {
+        display: flex; align-items: center; gap: 10px;
+        padding: 9px 11px;
+        border-radius: 10px;
+        border: none;
+        background: transparent;
+        color: var(--muted);
+        font-weight: 500;
+        font-size: 13.5px;
+        cursor: pointer;
+        text-align: left;
+        transition: background 0.14s ease, color 0.14s ease;
+        width: 100%;
+      }
+      .nav-item:hover { background: var(--line); color: var(--ink); }
+      .nav-item.active {
+        background: var(--accent-soft);
+        color: var(--accent);
+        font-weight: 600;
+      }
+      .nav-item svg { width: 17px; height: 17px; flex-shrink: 0; opacity: 0.9; }
+      .nav-badge {
+        margin-left: auto;
+        font-size: 11px; font-weight: 600;
+        padding: 1px 7px; border-radius: 999px;
+        background: var(--amber-soft); color: var(--amber);
+      }
+      .sb-footer {
+        border-top: 1px solid var(--line);
+        padding-top: 12px;
+        display: flex; flex-direction: column; gap: 8px;
+      }
+      .admin-chip {
+        display: flex; align-items: center; gap: 10px;
+        padding: 8px; border-radius: 12px; background: var(--card-2);
+        border: 1px solid var(--line);
+      }
+      .avatar {
+        width: 30px; height: 30px; border-radius: 50%;
+        background: linear-gradient(135deg, #2aabee, #0077c2);
+        color: #fff; font-weight: 700; font-size: 12px;
+        display: grid; place-items: center; flex-shrink: 0;
+      }
+      .admin-meta { min-width: 0; flex: 1; }
+      .admin-email { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .admin-role { font-size: 10.5px; color: var(--subtle); font-weight: 600; letter-spacing: 0.03em; }
+
+      /* Main Area */
+      .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+      .topbar {
+        position: sticky; top: 0; z-index: 30;
+        height: 62px;
+        padding: 0 28px;
+        display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        background: var(--bg-elev);
+        backdrop-filter: blur(22px) saturate(180%);
+        -webkit-backdrop-filter: blur(22px) saturate(180%);
+        border-bottom: 1px solid var(--line);
+      }
+      .tb-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+      .page-title { font-size: 19px; font-weight: 700; letter-spacing: -0.025em; }
+      .page-sub { font-size: 12px; color: var(--subtle); white-space: nowrap; }
+      .tb-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+      .menu-btn { display: none; }
+
+      .content { padding: 24px 28px 48px; max-width: 1280px; width: 100%; margin: 0 auto; }
+
+      /* Buttons */
+      .btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+        padding: 8px 14px;
+        border-radius: 10px;
+        border: 1px solid var(--line-strong);
+        background: var(--card);
+        color: var(--ink);
+        font-size: 13px; font-weight: 600;
+        cursor: pointer;
+        transition: transform 0.12s ease, background 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+        white-space: nowrap;
+      }
+      .btn:hover { background: var(--card-2); border-color: var(--line-strong); }
+      .btn:active { transform: scale(0.98); }
+      .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+      .btn-primary {
+        background: var(--accent); border-color: var(--accent); color: #fff;
+        box-shadow: 0 2px 8px rgba(0, 122, 255, 0.25);
+      }
+      .btn-primary:hover { background: #0066d6; border-color: #0066d6; }
+      .btn-danger { background: var(--red-soft); border-color: transparent; color: var(--red); }
+      .btn-danger:hover { background: var(--red); color: #fff; }
+      .btn-success { background: var(--green-soft); border-color: transparent; color: #168036; }
+      [data-theme="dark"] .btn-success { color: var(--green); }
+      .btn-success:hover { background: var(--green); color: #fff; }
+      .btn-ghost { background: transparent; border-color: transparent; color: var(--muted); padding: 7px 9px; }
+      .btn-ghost:hover { background: var(--line); color: var(--ink); }
+      .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+      .kbd {
+        font-family: var(--mono); font-size: 10.5px; color: var(--subtle);
+        border: 1px solid var(--line-strong); border-radius: 6px; padding: 1px 5px;
+      }
+
+      /* Cards & Bento Grid */
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow-sm);
+      }
+      .card-pad { padding: 20px; }
+      .card-head {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        padding: 16px 20px; border-bottom: 1px solid var(--line); flex-wrap: wrap;
+      }
+      .card-title { font-size: 14.5px; font-weight: 600; letter-spacing: -0.01em; }
+      .card-desc { font-size: 12px; color: var(--subtle); margin-top: 2px; }
+
+      .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+        margin-bottom: 16px;
+      }
+      .kpi {
+        padding: 18px 20px;
+        display: flex; flex-direction: column; gap: 8px;
+        transition: transform 0.16s ease, box-shadow 0.16s ease;
+      }
+      .kpi:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+      .kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      .kpi-label { font-size: 12px; font-weight: 500; color: var(--muted); }
+      .kpi-icon {
+        width: 28px; height: 28px; border-radius: 8px;
+        display: grid; place-items: center;
+        background: var(--accent-soft); color: var(--accent);
+      }
+      .kpi-icon.green { background: var(--green-soft); color: var(--green); }
+      .kpi-icon.amber { background: var(--amber-soft); color: var(--amber); }
+      .kpi-val { font-size: 26px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; }
+      .kpi-sub { font-size: 11.5px; color: var(--subtle); }
+
+      .bento-2 {
+        display: grid;
+        grid-template-columns: 1.35fr 1fr;
+        gap: 16px;
+        margin-bottom: 16px;
+      }
+
+      /* Banner */
+      .banner {
+        display: flex; align-items: center; justify-content: space-between; gap: 12px;
+        padding: 14px 18px; border-radius: 14px; margin-bottom: 16px;
+        border: 1px solid var(--line); background: var(--card); flex-wrap: wrap;
+      }
+      .banner.info { background: var(--accent-soft); border-color: rgba(0, 122, 255, 0.22); }
+      .banner.warn { background: var(--amber-soft); border-color: rgba(255, 149, 0, 0.28); }
+      .banner-txt { font-size: 13px; color: var(--ink); }
+
+      /* Inputs & Forms */
+      .field { display: grid; gap: 6px; margin-bottom: 14px; }
+      .label { font-size: 12.5px; font-weight: 600; color: var(--ink); }
+      .hint { font-size: 11.5px; color: var(--subtle); }
+      .input, .select, .textarea {
+        width: 100%; padding: 9px 12px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--line-strong);
+        background: var(--card);
+        outline: none;
+        transition: border-color 0.14s ease, box-shadow 0.14s ease;
+      }
+      .input:focus, .select:focus, .textarea:focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3.5px var(--accent-soft);
+      }
+      .textarea { min-height: 78px; resize: vertical; }
+      .pw-wrap { position: relative; display: flex; align-items: center; }
+      .pw-wrap .input { padding-right: 42px; }
+      .pw-toggle {
+        position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+        background: transparent; border: none; color: var(--muted); cursor: pointer;
+        padding: 6px; border-radius: 8px; display: grid; place-items: center;
+      }
+      .pw-toggle:hover { color: var(--ink); background: var(--line); }
+
+      .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+
+      /* Segmented Control */
+      .seg {
+        display: inline-flex; padding: 3px; border-radius: 10px;
+        background: var(--line); gap: 2px; flex-wrap: wrap;
+      }
+      .seg-btn {
+        border: none; background: transparent; color: var(--muted);
+        padding: 5px 11px; border-radius: 7.5px; font-size: 12px; font-weight: 600;
+        cursor: pointer; transition: all 0.14s ease;
+      }
+      .seg-btn.active { background: var(--card); color: var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+
+      /* Toolbar */
+      .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+      .search-box { position: relative; min-width: 220px; flex: 1; max-width: 320px; }
+      .search-box svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--subtle); width: 15px; height: 15px; }
+      .search-box .input { padding-left: 34px; padding-top: 7px; padding-bottom: 7px; }
+
+      /* Table */
+      .tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+      table { width: 100%; border-collapse: collapse; min-width: 640px; }
+      th {
+        font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
+        color: var(--subtle); text-align: left;
+        padding: 11px 18px; border-bottom: 1px solid var(--line);
+        background: var(--card-2);
+      }
+      td {
+        padding: 13px 18px; border-bottom: 1px solid var(--line);
+        vertical-align: middle; font-size: 13px;
+      }
+      tr:last-child td { border-bottom: none; }
+      tbody tr:hover { background: var(--card-2); }
+
+      /* Pills & Switch */
+      .pill {
+        display: inline-flex; align-items: center; gap: 6px;
+        padding: 3px 9px; border-radius: 999px;
+        font-size: 11.5px; font-weight: 600; white-space: nowrap;
+      }
+      .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+      .pill-green { background: var(--green-soft); color: #168036; }
+      [data-theme="dark"] .pill-green { color: var(--green); }
+      .pill-amber { background: var(--amber-soft); color: #a35e00; }
+      [data-theme="dark"] .pill-amber { color: var(--amber); }
+      .pill-red { background: var(--red-soft); color: #c4231b; }
+      [data-theme="dark"] .pill-red { color: var(--red); }
+      .pill-blue { background: var(--accent-soft); color: var(--accent); }
+      .pill-gray { background: var(--line); color: var(--muted); }
+
+      /* Apple Switch */
+      .switch {
+        position: relative; display: inline-block; width: 42px; height: 24px; flex-shrink: 0;
+      }
+      .switch input { opacity: 0; width: 0; height: 0; }
+      .slider {
+        position: absolute; inset: 0; border-radius: 999px;
+        background: var(--line-strong); cursor: pointer;
+        transition: background 0.18s ease;
+      }
+      .slider::before {
+        content: ""; position: absolute; width: 20px; height: 20px; left: 2px; top: 2px;
+        border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgba(0,0,0,0.18);
+        transition: transform 0.18s cubic-bezier(.2,.8,.2,1);
+      }
+      .switch input:checked + .slider { background: var(--green); }
+      .switch input:checked + .slider::before { transform: translateX(18px); }
+
+      /* Empty State */
+      .empty {
+        padding: 40px 20px; text-align: center; color: var(--subtle);
+        font-size: 13.5px;
+      }
+      .empty strong { display: block; color: var(--ink); font-size: 14.5px; margin-bottom: 4px; }
+
+      /* Error / Alerts */
+      .alert-err {
+        background: var(--red-soft); color: var(--red);
+        padding: 10px 12px; border-radius: 10px;
+        font-size: 12.5px; font-weight: 500; margin-bottom: 14px;
+      }
+
+      /* Health rows */
+      .kv-row {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 13px;
+      }
+      .kv-row:last-child { border-bottom: none; }
+
+      /* Contest cards */
+      .contest-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+
+      /* Modal */
+      .modal-backdrop {
+        position: fixed; inset: 0; z-index: 100;
+        background: rgba(0, 0, 0, 0.36);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        display: grid; place-items: center; padding: 18px;
+      }
+      .modal {
+        width: 100%; max-width: 480px;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        box-shadow: var(--shadow-lg);
+        overflow: hidden;
+        animation: pop 0.16s cubic-bezier(.2,.8,.2,1);
+      }
+      .modal-head {
+        padding: 18px 22px; border-bottom: 1px solid var(--line);
+        display: flex; align-items: center; justify-content: space-between;
+      }
+      .modal-title { font-size: 16px; font-weight: 700; letter-spacing: -0.02em; }
+      .modal-body { padding: 20px 22px; max-height: 70vh; overflow-y: auto; }
+      .modal-foot {
+        padding: 14px 22px; border-top: 1px solid var(--line);
+        display: flex; justify-content: flex-end; gap: 8px;
+        background: var(--card-2);
+      }
+      @keyframes pop {
+        from { opacity: 0; transform: scale(0.96) translateY(8px); }
+        to { opacity: 1; transform: scale(1) translateY(0); }
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      .spin { animation: spin 0.7s linear infinite; }
+
+      /* Toasts */
+      .toast-wrap {
+        position: fixed; bottom: 20px; right: 20px; z-index: 120;
+        display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+      }
+      .toast {
+        pointer-events: auto;
+        display: flex; align-items: center; gap: 9px;
+        padding: 11px 16px; border-radius: 14px;
+        background: var(--ink); color: var(--card);
+        font-size: 13px; font-weight: 500;
+        box-shadow: var(--shadow-md);
+        animation: pop 0.18s ease;
+      }
+      .toast.ok .t-dot { background: var(--green); }
+      .toast.err .t-dot { background: var(--red); }
+      .t-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+
+      /* Command palette */
+      .cmd-item {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 10px 12px; border-radius: 10px; border: none; background: transparent;
+        width: 100%; text-align: left; cursor: pointer; font-size: 13.5px; font-weight: 500;
+      }
+      .cmd-item:hover { background: var(--accent-soft); color: var(--accent); }
+
+      /* Mobile Drawer */
+      .scrim { display: none; }
+      @media (max-width: 1024px) {
+        .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .bento-2 { grid-template-columns: 1fr; }
+      }
+      @media (max-width: 860px) {
+        .sidebar {
+          position: fixed; left: 0; top: 0; bottom: 0;
+          transform: translateX(-100%);
+          transition: transform 0.22s cubic-bezier(.2,.8,.2,1);
+          box-shadow: var(--shadow-lg);
+        }
+        .sidebar.open { transform: translateX(0); }
+        .scrim.open {
+          display: block; position: fixed; inset: 0; z-index: 35;
+          background: rgba(0, 0, 0, 0.32); backdrop-filter: blur(4px);
+        }
+        .menu-btn { display: inline-flex; }
+        .topbar { padding: 0 16px; }
+        .content { padding: 18px 14px 44px; }
+        .form-grid { grid-template-columns: 1fr; }
+        .hide-sm { display: none; }
+      }
+      @media (max-width: 520px) {
+        .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+        .kpi { padding: 14px; }
+        .kpi-val { font-size: 21px; }
+        .page-title { font-size: 17px; }
+      }
     </style>
   </head>
   <body>
-    <div class="w" id="app">Loading...</div>
+    <div id="app"></div>
+    <div id="modal-root"></div>
+    <div id="toast-root" class="toast-wrap" aria-live="polite"></div>
+
     <script>
       const app = document.getElementById('app');
-      let tab = 'summary', err = '';
-      async function api(p, o = {}) {
+      const modalRoot = document.getElementById('modal-root');
+      const toastRoot = document.getElementById('toast-root');
+
+      const I = {
+        ton: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 20.4L4.6 7.5C4.05 6.65 4.74 5.5 5.83 5.5H18.17C19.26 5.5 19.95 6.65 19.4 7.6L12 20.4Z" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round"/><path d="M12 5.5V20.4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
+        grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>',
+        users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+        check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m9 12 2 2 4-4"/></svg>',
+        wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2"/><path d="M15 11h6v4h-6a2 2 0 0 1 0-4Z"/></svg>',
+        trophy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4a2 2 0 0 1-2-2V5h4"/><path d="M18 9h2a2 2 0 0 0 2-2V5h-4"/><path d="M6 3h12v6a6 6 0 0 1-12 0V3Z"/><path d="M12 15v5"/><path d="M8 21h8"/></svg>',
+        flag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/></svg>',
+        shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+        sliders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="18" y2="18"/><circle cx="8" cy="6" r="2" fill="var(--card)"/><circle cx="16" cy="12" r="2" fill="var(--card)"/><circle cx="10" cy="18" r="2" fill="var(--card)"/></svg>',
+        search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+        refresh: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>',
+        moon: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
+        sun: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>',
+        menu: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" x2="20" y1="7" y2="7"/><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="17" y2="17"/></svg>',
+        logout: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>',
+        eye: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',
+        eyeOff: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>',
+        dl: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>',
+        plus: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" x2="12" y1="5" y2="19"/><line x1="5" x2="19" y1="12" y2="12"/></svg>',
+        x: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" x2="6" y1="6" y2="18"/><line x1="6" x2="18" y1="6" y2="18"/></svg>',
+        copy: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+        ext: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" x2="21" y1="14" y2="3"/></svg>',
+      };
+
+      const NAV = [
+        { id: 'overview', label: 'Overview', icon: 'grid' },
+        { id: 'users', label: 'Users', icon: 'users' },
+        { id: 'tasks', label: 'Tasks', icon: 'check' },
+        { id: 'withdrawals', label: 'Withdrawals', icon: 'wallet' },
+        { id: 'leaderboard', label: 'Leaderboard', icon: 'trophy' },
+        { id: 'contests', label: 'Contests', icon: 'flag' },
+        { id: 'audit', label: 'Audit Logs', icon: 'shield' },
+        { id: 'settings', label: 'Settings', icon: 'sliders' },
+      ];
+
+      const state = {
+        tab: 'overview',
+        admin: null,
+        err: '',
+        drawer: false,
+        loading: false,
+        theme: localStorage.getItem('dt_theme') || 'light',
+        userQ: '',
+        userStatus: 'ALL',
+        wdStatus: 'ALL',
+        pendingWdCount: 0,
+        lastUpdated: '',
+        cache: {},
+      };
+      document.documentElement.setAttribute('data-theme', state.theme);
+
+      function esc(v) {
+        return String(v ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+      function fmtDate(iso) {
+        if (!iso) return '—';
+        const d = new Date(iso);
+        if (isNaN(d)) return esc(iso);
+        return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      }
+      function shortAddr(a) {
+        const s = String(a || '');
+        return s.length > 16 ? s.slice(0, 7) + '…' + s.slice(-6) : s;
+      }
+      function toast(msg, kind = 'ok') {
+        const el = document.createElement('div');
+        el.className = 'toast ' + kind;
+        el.innerHTML = '<span class="t-dot"></span><span>' + esc(msg) + '</span>';
+        toastRoot.appendChild(el);
+        setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .2s'; setTimeout(() => el.remove(), 220); }, 2800);
+      }
+      function copyText(txt, label = 'Copied') {
+        navigator.clipboard.writeText(String(txt || '')).then(() => toast(label + ' to clipboard')).catch(() => toast('Copy failed', 'err'));
+      }
+      function exportCsv(filename, headers, rows) {
+        const q = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+        const csv = [headers.map(q).join(',')].concat(rows.map((r) => r.map(q).join(','))).join('\\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 500);
+        toast('Exported ' + filename);
+      }
+      function pill(status) {
+        const s = String(status || '').toUpperCase();
+        if (['ACTIVE', 'PAID', 'COMPLETED', 'OK', 'LIVE'].includes(s)) return '<span class="pill pill-green"><span class="dot"></span>' + esc(s) + '</span>';
+        if (['PENDING', 'APPROVED', 'DRAFT'].includes(s)) return '<span class="pill pill-amber"><span class="dot"></span>' + esc(s) + '</span>';
+        if (['REJECTED', 'SUSPENDED', 'ERROR', 'UNAVAILABLE'].includes(s)) return '<span class="pill pill-red"><span class="dot"></span>' + esc(s) + '</span>';
+        return '<span class="pill pill-gray">' + esc(s || 'NONE') + '</span>';
+      }
+      function closeModal() { modalRoot.innerHTML = ''; }
+      function openModal({ title, bodyHtml, footHtml, onMount }) {
+        modalRoot.innerHTML =
+          '<div class="modal-backdrop" id="mb">' +
+            '<div class="modal" role="dialog" aria-modal="true">' +
+              '<div class="modal-head"><div class="modal-title">' + esc(title) + '</div><button class="btn btn-ghost" id="mclose" aria-label="Close">' + I.x + '</button></div>' +
+              '<div class="modal-body">' + bodyHtml + '</div>' +
+              (footHtml ? '<div class="modal-foot">' + footHtml + '</div>' : '') +
+            '</div>' +
+          '</div>';
+        document.getElementById('mclose').onclick = closeModal;
+        document.getElementById('mb').onclick = (e) => { if (e.target.id === 'mb') closeModal(); };
+        if (onMount) onMount();
+      }
+
+      async function api(path, opts = {}) {
         const tk = localStorage.getItem('dt_tk');
-        const r = await fetch('/api/v1' + p, {
-          ...o,
-          headers: { 'Content-Type': 'application/json', ...(tk ? { Authorization: 'Bearer ' + tk } : {}), ...(o.headers || {}) },
+        const res = await fetch('/api/v1' + path, {
+          ...opts,
+          headers: {
+            'Content-Type': 'application/json',
+            ...(tk ? { Authorization: 'Bearer ' + tk } : {}),
+            ...(opts.headers || {}),
+          },
         });
-        const j = await r.json();
-        if (!r.ok || !j.success) throw new Error(j.error?.message || 'Failed');
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok || !j.success) throw new Error(j.error?.message || ('Request failed (' + res.status + ')'));
         return j.data;
       }
-      const eyeOpen = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
-      const eyeOff = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>';
-      function login() {
+      async function fetchHealth() {
+        const tk = localStorage.getItem('dt_tk');
+        const r = await fetch('/health', { headers: tk ? { Authorization: 'Bearer ' + tk } : {} });
+        return r.json().catch(() => ({ status: 'error' }));
+      }
+      function toggleTheme() {
+        state.theme = state.theme === 'dark' ? 'light' : 'dark';
+        localStorage.setItem('dt_theme', state.theme);
+        document.documentElement.setAttribute('data-theme', state.theme);
+        renderShell();
+      }
+      function openCmdPalette() {
+        const items = NAV.map((n) => '<button class="cmd-item" data-go="' + n.id + '"><span>' + esc(n.label) + '</span><span class="kbd">View</span></button>').join('') +
+          '<button class="cmd-item" data-act="refresh"><span>Refresh Current Data</span><span class="kbd">R</span></button>' +
+          '<button class="cmd-item" data-act="theme"><span>Toggle ' + (state.theme === 'dark' ? 'Light' : 'Dark') + ' Mode</span><span class="kbd">T</span></button>';
+        openModal({
+          title: 'Quick Jump',
+          bodyHtml: '<div style="display:flex;flex-direction:column;gap:2px">' + items + '</div>',
+          onMount: () => {
+            modalRoot.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => { closeModal(); go(b.dataset.go); }));
+            modalRoot.querySelectorAll('[data-act]').forEach((b) => (b.onclick = () => {
+              closeModal();
+              if (b.dataset.act === 'refresh') load();
+              if (b.dataset.act === 'theme') toggleTheme();
+            }));
+          },
+        });
+      }
+      document.addEventListener('keydown', (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && state.admin) {
+          e.preventDefault();
+          openCmdPalette();
+        } else if (e.key === 'Escape') {
+          closeModal();
+        }
+      });
+
+      function renderLogin() {
         app.innerHTML =
-          '<main class="c neo" style="max-width:420px;margin:72px auto;padding:28px">' +
-            '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">' +
-              '<span style="width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#2AABEE,#0088CC);color:#fff;display:grid;place-items:center">' +
-                '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 20.4L4.6 7.5C4.05 6.65 4.74 5.5 5.83 5.5H18.17C19.26 5.5 19.95 6.65 19.4 7.6L12 20.4Z" stroke="#fff" stroke-width="2.1" stroke-linejoin="round"/><path d="M12 5.5V20.4" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/></svg>' +
-              '</span>' +
-              '<h1>Dtonpay Admin</h1>' +
-            '</div>' +
-            '<p style="font-size:.84rem;color:#4B5D73;margin-bottom:18px">Protected campaign management console</p>' +
-            (err ? '<div class="er" role="alert">' + err + '</div>' : '') +
-            '<form id="lf">' +
-              '<div class="fg">' +
-                '<label class="fl" for="admin-email">Admin email</label>' +
-                '<input id="admin-email" name="email" type="email" autocomplete="username" placeholder="you@example.com" required />' +
-              '</div>' +
-              '<div class="fg">' +
-                '<label class="fl" for="admin-password">Password</label>' +
-                '<div class="pw-wrap">' +
-                  '<input id="admin-password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required />' +
-                  '<button type="button" id="pwToggle" class="pw-toggle" aria-label="Toggle password visibility" aria-pressed="false">' + eyeOpen + '</button>' +
+          '<div class="login-bg">' +
+            '<main class="login-card">' +
+              '<div style="display:flex;align-items:center;gap:12px;margin-bottom:22px">' +
+                '<div class="brand-mark">' + I.ton + '</div>' +
+                '<div>' +
+                  '<div style="font-size:20px;font-weight:700;letter-spacing:-0.025em">Dtonpay Admin</div>' +
+                  '<div style="font-size:12.5px;color:var(--subtle)">Campaign Control Center</div>' +
                 '</div>' +
               '</div>' +
-              '<button class="b" style="width:100%;justify-content:center;padding:12px;margin-top:6px" type="submit">Sign In →</button>' +
-            '</form>' +
-            '<p style="margin-top:16px;font-size:.8rem"><a href="/" style="color:#0077C2;font-weight:600;text-decoration:none">← Back to Dtonpay</a></p>' +
-          '</main>';
+              (state.err ? '<div class="alert-err" role="alert">' + esc(state.err) + '</div>' : '') +
+              '<form id="lf">' +
+                '<div class="field">' +
+                  '<label class="label" for="admin-email">Admin email</label>' +
+                  '<input class="input" id="admin-email" name="email" type="email" autocomplete="username" placeholder="you@example.com" required />' +
+                '</div>' +
+                '<div class="field">' +
+                  '<label class="label" for="admin-password">Password</label>' +
+                  '<div class="pw-wrap">' +
+                    '<input class="input" id="admin-password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required />' +
+                    '<button type="button" id="pwToggle" class="pw-toggle" aria-label="Toggle password visibility" aria-pressed="false">' + I.eye + '</button>' +
+                  '</div>' +
+                '</div>' +
+                '<button class="btn btn-primary" style="width:100%;padding:11px;margin-top:4px;font-size:14px" type="submit">Sign In</button>' +
+              '</form>' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:20px;padding-top:16px;border-top:1px solid var(--line);font-size:12px;color:var(--subtle)">' +
+                '<a href="/" style="color:var(--accent);font-weight:600">← Back to Dtonpay</a>' +
+                '<button class="btn btn-ghost btn-sm" id="ltheme">' + (state.theme === 'dark' ? I.sun : I.moon) + '</button>' +
+              '</div>' +
+            '</main>' +
+          '</div>';
+        document.getElementById('ltheme').onclick = () => {
+          state.theme = state.theme === 'dark' ? 'light' : 'dark';
+          localStorage.setItem('dt_theme', state.theme);
+          document.documentElement.setAttribute('data-theme', state.theme);
+          renderLogin();
+        };
         const pwInput = document.getElementById('admin-password');
         const pwToggle = document.getElementById('pwToggle');
         pwToggle.onclick = () => {
           const showing = pwInput.type === 'text';
           pwInput.type = showing ? 'password' : 'text';
           pwToggle.setAttribute('aria-pressed', String(!showing));
-          pwToggle.innerHTML = showing ? eyeOpen : eyeOff;
+          pwToggle.innerHTML = showing ? I.eye : I.eyeOff;
         };
         document.getElementById('lf').onsubmit = async (e) => {
           e.preventDefault();
-          err = '';
+          state.err = '';
+          const btn = e.target.querySelector('button[type="submit"]');
+          btn.disabled = true; btn.textContent = 'Signing in…';
           try {
             const d = await api('/auth/login', {
               method: 'POST',
               body: JSON.stringify({ email: e.target.email.value, password: e.target.password.value }),
             });
             localStorage.setItem('dt_tk', d.token);
+            toast('Welcome back!');
             load();
           } catch (x) {
-            err = x.message;
-            login();
+            state.err = x.message;
+            renderLogin();
           }
         };
       }
-      async function load() {
-        try {
-          const { admin } = await api('/auth/me');
-          let body = '';
-          if (tab === 'summary') {
-            const d = await api('/admin/summary');
-            const m = d.metrics;
-            body =
-              '<div class="g">' +
-              [['Users', m.totalUsers], ['Qualified Refs', m.qualifiedReferrals], ['Credited', m.totalRewardsCreditedTon + ' TON'], ['Pending WD', m.pendingWithdrawals], ['Approved WD', m.approvedWithdrawals], ['Paid WD', m.paidWithdrawals], ['Active Tasks', m.activeTasks], ['Contest', m.contestStatus]]
-                .map((x) => '<div class="c"><div style="font-size:.72rem;color:#4B5D73;font-family:IBM Plex Mono,monospace;text-transform:uppercase">' + x[0] + '</div><div style="font-family:Space Grotesk,sans-serif;font-size:1.4rem;font-weight:800;margin-top:4px">' + x[1] + '</div></div>')
-                .join('') +
-              '</div><div class="c" style="background:#E6F5FE;border-color:#0098EA;font-size:.86rem"><strong>Transparency:</strong> Display pool ' + d.campaign.displayRewardPoolTon + ' TON (Verified: ' + d.campaign.isPoolFundingVerified + '). All payouts require manual admin processing.</div>';
-          } else if (tab === 'tasks') {
-            const d = await api('/admin/tasks');
-            body = '<div class="c tbl-scroll"><table><tr><th>Title</th><th>Type</th><th>Verification</th><th>Reward</th></tr>' + d.items.map((t) => '<tr><td><strong>' + t.title + '</strong></td><td>' + t.type + '</td><td>' + t.verificationMethod + '</td><td>' + t.rewardTon + ' TON</td></tr>').join('') + '</table></div>';
-          } else if (tab === 'users') {
-            const d = await api('/admin/users');
-            body = '<div class="c tbl-scroll"><table><tr><th>User</th><th>Telegram ID</th><th>Available</th><th>Status</th></tr>' + (d.items.length ? d.items.map((u) => '<tr><td>' + (u.username ? '@' + u.username : u.firstName || u.referralCode) + '</td><td>' + u.telegramId + '</td><td>' + u.balance.availableTon + ' TON</td><td>' + u.status + '</td></tr>').join('') : '<tr><td colspan="4">No users yet.</td></tr>') + '</table></div>';
-          } else if (tab === 'withdrawals') {
-            const d = await api('/admin/withdrawals');
-            body = '<div class="c tbl-scroll"><table><tr><th>User</th><th>Amount</th><th>Wallet</th><th>Status</th></tr>' + (d.items.length ? d.items.map((w) => '<tr><td>' + (w.user.username ? '@' + w.user.username : w.user.telegramId) + '</td><td>' + w.amountTon + ' TON</td><td style="font-family:monospace">' + w.walletAddress + '</td><td>' + w.status + '</td></tr>').join('') : '<tr><td colspan="4">No withdrawals yet.</td></tr>') + '</table></div>';
-          } else if (tab === 'settings') {
-            const d = await api('/admin/settings');
-            body = '<div class="c"><pre style="font-size:.78rem;overflow:auto;font-family:IBM Plex Mono,monospace">' + JSON.stringify(d.settings, null, 2) + '</pre></div>';
-          }
-          app.innerHTML =
-            '<div class="top"><div><h1>Dtonpay Admin</h1><span style="font-size:.8rem;color:#4B5D73;font-family:IBM Plex Mono,monospace">' + admin.email + ' • ' + admin.role + '</span></div><div style="display:flex;gap:8px"><a class="b bs" href="/">Landing</a><button class="b bd" id="lo">Logout</button></div></div>' +
-            '<div class="tabs">' + ['summary', 'users', 'tasks', 'withdrawals', 'settings'].map((t) => '<button class="b ' + (tab === t ? '' : 'bs') + '" data-t="' + t + '">' + t.toUpperCase() + '</button>').join('') + '</div>' + body;
-          document.getElementById('lo').onclick = async () => {
-            await api('/auth/logout', { method: 'POST' }).catch(() => {});
-            localStorage.removeItem('dt_tk');
-            login();
+
+      function renderOverview() {
+        const s = state.cache.summary;
+        const h = state.cache.health || {};
+        const lb = state.cache.miniLb || [];
+        if (!s) return '<div class="card card-pad empty">Loading overview…</div>';
+        const m = s.metrics;
+        const c = s.campaign;
+        const kpis = [
+          ['Total Users', m.totalUsers, 'Registered via Telegram', 'users', ''],
+          ['Qualified Referrals', m.qualifiedReferrals, 'Completed required task', 'trophy', 'green'],
+          ['Rewards Credited', m.totalRewardsCreditedTon + ' TON', 'Immutable ledger total', 'ton', ''],
+          ['Pending Withdrawals', m.pendingWithdrawals, m.approvedWithdrawals + ' approved • ' + m.paidWithdrawals + ' paid', 'wallet', m.pendingWithdrawals > 0 ? 'amber' : ''],
+        ];
+        return (
+          (m.pendingWithdrawals > 0
+            ? '<div class="banner warn"><div class="banner-txt"><strong>' + m.pendingWithdrawals + ' withdrawal(s) pending review.</strong> Manual verification required before sending TON.</div><button class="btn btn-sm" data-go="withdrawals">Review Queue →</button></div>'
+            : '<div class="banner info"><div class="banner-txt"><strong>All clear.</strong> Display pool: ' + esc(c.displayRewardPoolTon) + ' TON (' + (c.isPoolFundingVerified ? 'verified' : 'target only') + ') • Manual admin payout mode.</div><a class="btn btn-sm" href="/" target="_blank" rel="noopener">Open Landing ' + I.ext + '</a></div>') +
+          '<div class="kpi-grid">' +
+            kpis.map(([lbl, val, sub, ic, cls]) =>
+              '<div class="card kpi"><div class="kpi-top"><span class="kpi-label">' + esc(lbl) + '</span><span class="kpi-icon ' + cls + '">' + I[ic] + '</span></div><div class="kpi-val num">' + esc(val) + '</div><div class="kpi-sub">' + esc(sub) + '</div></div>'
+            ).join('') +
+          '</div>' +
+          '<div class="bento-2">' +
+            '<div class="card">' +
+              '<div class="card-head"><div><div class="card-title">Top Referrers</div><div class="card-desc">Live qualified referral leaderboard</div></div><button class="btn btn-sm" data-go="leaderboard">View All</button></div>' +
+              (lb.length
+                ? '<div class="tbl-wrap"><table style="min-width:340px"><thead><tr><th>Rank</th><th>Referrer</th><th style="text-align:right">Qualified</th></tr></thead><tbody>' +
+                  lb.slice(0, 5).map((r) => '<tr><td class="num"><strong>#' + r.rank + '</strong></td><td>' + esc(r.displayName) + '</td><td style="text-align:right" class="num"><strong>' + r.qualifiedReferrals + '</strong></td></tr>').join('') +
+                  '</tbody></table></div>'
+                : '<div class="empty"><strong>No qualified referrals yet</strong>Ranks appear automatically once referred users verify a task.</div>') +
+            '</div>' +
+            '<div class="card">' +
+              '<div class="card-head"><div><div class="card-title">System Status</div><div class="card-desc">Real-time Worker &amp; D1 diagnostics</div></div>' + pill(h.status || 'ok') + '</div>' +
+              '<div class="card-pad" style="padding-top:8px;padding-bottom:8px">' +
+                '<div class="kv-row"><span>Database (D1)</span>' + pill(h.database || 'ok') + '</div>' +
+                '<div class="kv-row"><span>Telegram Bot</span>' + pill(h.telegramConfigured ? 'LIVE' : 'ERROR') + '</div>' +
+                '<div class="kv-row"><span>Admin Auth (JWT)</span>' + pill(h.adminAuthConfigured ? 'ACTIVE' : 'ERROR') + '</div>' +
+                '<div class="kv-row"><span>Active Tasks</span><strong class="num">' + m.activeTasks + '</strong></div>' +
+                '<div class="kv-row"><span>Active Contest</span>' + pill(m.contestStatus) + '</div>' +
+                '<div class="kv-row"><span>Payout Method</span><span class="pill pill-blue">Manual Review</span></div>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="card card-pad" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">' +
+            '<div><div class="card-title">Quick Actions</div><div class="card-desc">Jump straight to common admin workflows</div></div>' +
+            '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+              '<button class="btn btn-primary btn-sm" data-go="tasks">' + I.plus + ' Manage Tasks</button>' +
+              '<button class="btn btn-sm" data-go="withdrawals">Withdrawals</button>' +
+              '<button class="btn btn-sm" data-go="users">Users</button>' +
+              '<button class="btn btn-sm" data-go="settings">Campaign Settings</button>' +
+            '</div>' +
+          '</div>'
+        );
+      }
+
+      function renderUsers() {
+        const all = state.cache.users || [];
+        const q = state.userQ.trim().toLowerCase();
+        const items = all.filter((u) => {
+          if (state.userStatus !== 'ALL' && u.status !== state.userStatus) return false;
+          if (!q) return true;
+          return [u.username, u.firstName, u.telegramId, u.referralCode].some((x) => String(x || '').toLowerCase().includes(q));
+        });
+        const rows = items.length
+          ? items.map((u) =>
+              '<tr>' +
+                '<td><strong>' + esc(u.username ? '@' + u.username : (u.firstName || 'User')) + '</strong><div class="hint mono">' + esc(u.referralCode) + '</div></td>' +
+                '<td class="mono">' + esc(u.telegramId) + ' <button class="btn btn-ghost btn-sm" data-copy="' + esc(u.telegramId) + '" title="Copy ID">' + I.copy + '</button></td>' +
+                '<td class="num"><strong>' + esc(u.balance.availableTon) + ' TON</strong><div class="hint">Ref: ' + esc(u.balance.referralRewardsTon) + ' TON</div></td>' +
+                '<td>' + pill(u.status) + '</td>' +
+                '<td class="hint">' + fmtDate(u.createdAt) + '</td>' +
+                '<td style="text-align:right">' +
+                  (state.admin.role !== 'SUPPORT'
+                    ? '<button class="btn btn-sm ' + (u.status === 'ACTIVE' ? 'btn-danger' : 'btn-success') + '" data-ustatus="' + esc(u.id) + '" data-next="' + (u.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE') + '">' + (u.status === 'ACTIVE' ? 'Suspend' : 'Reactivate') + '</button>'
+                    : '<span class="hint">View only</span>') +
+                '</td>' +
+              '</tr>'
+            ).join('')
+          : '<tr><td colspan="6"><div class="empty"><strong>No matching users</strong>Try clearing your search or wait for Telegram signups.</div></td></tr>';
+        return (
+          '<div class="card">' +
+            '<div class="card-head">' +
+              '<div class="toolbar" style="flex:1">' +
+                '<div class="search-box">' + I.search + '<input class="input" id="userSearch" placeholder="Search username, ID, ref code…" value="' + esc(state.userQ) + '" /></div>' +
+                '<div class="seg">' +
+                  ['ALL', 'ACTIVE', 'SUSPENDED'].map((st) => '<button class="seg-btn ' + (state.userStatus === st ? 'active' : '') + '" data-uf="' + st + '">' + st + '</button>').join('') +
+                '</div>' +
+              '</div>' +
+              '<button class="btn btn-sm" id="expUsers">' + I.dl + ' CSV</button>' +
+            '</div>' +
+            '<div class="tbl-wrap"><table><thead><tr><th>User</th><th>Telegram ID</th><th>Balance</th><th>Status</th><th>Joined</th><th style="text-align:right">Action</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+          '</div>'
+        );
+      }
+
+      function renderTasks() {
+        const items = state.cache.tasks || [];
+        const rows = items.length
+          ? items.map((t) =>
+              '<tr>' +
+                '<td><strong>' + esc(t.title) + '</strong><div class="hint">' + esc(t.targetUrl || t.telegramChatId || '') + '</div></td>' +
+                '<td><span class="pill ' + (t.type === 'TELEGRAM_CHANNEL' ? 'pill-blue' : 'pill-gray') + '">' + esc(t.type === 'TELEGRAM_CHANNEL' ? 'Telegram' : t.type === 'X_FOLLOW' ? 'X Follow' : t.type) + '</span></td>' +
+                '<td><span class="pill ' + (t.verificationMethod === 'TELEGRAM_GET_CHAT_MEMBER' ? 'pill-green' : 'pill-amber') + '">' + esc(t.verificationMethod === 'TELEGRAM_GET_CHAT_MEMBER' ? 'TG Verify' : 'Self-Attest') + '</span></td>' +
+                '<td class="num"><strong>' + esc(t.rewardTon) + ' TON</strong></td>' +
+                '<td>' +
+                  (t.isArchived
+                    ? pill('ARCHIVED')
+                    : '<label class="switch" title="Toggle Active"><input type="checkbox" data-ttog="' + esc(t.id) + '" ' + (t.isActive ? 'checked' : '') + ' /><span class="slider"></span></label>') +
+                '</td>' +
+                '<td style="text-align:right">' +
+                  (!t.isArchived && state.admin.role !== 'SUPPORT'
+                    ? '<button class="btn btn-danger btn-sm" data-tarch="' + esc(t.id) + '" data-ttitle="' + esc(t.title) + '">Archive</button>'
+                    : '') +
+                '</td>' +
+              '</tr>'
+            ).join('')
+          : '<tr><td colspan="6"><div class="empty"><strong>No tasks yet</strong>Create your first Telegram or social task.</div></td></tr>';
+        return (
+          '<div class="card">' +
+            '<div class="card-head">' +
+              '<div><div class="card-title">Campaign Tasks (' + items.filter((x) => !x.isArchived && x.isActive).length + ' active)</div><div class="card-desc">Changes apply immediately in the Telegram bot.</div></div>' +
+              (state.admin.role !== 'SUPPORT' ? '<button class="btn btn-primary btn-sm" id="newTaskBtn">' + I.plus + ' New Task</button>' : '') +
+            '</div>' +
+            '<div class="tbl-wrap"><table><thead><tr><th>Task</th><th>Type</th><th>Verification</th><th>Reward</th><th>Active</th><th style="text-align:right">Actions</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+          '</div>'
+        );
+      }
+
+      function renderWithdrawals() {
+        const all = state.cache.withdrawals || [];
+        const items = all.filter((w) => state.wdStatus === 'ALL' || w.status === state.wdStatus);
+        const rows = items.length
+          ? items.map((w) => {
+              let actions = '';
+              if (state.admin.role !== 'SUPPORT') {
+                if (w.status === 'PENDING') {
+                  actions = '<button class="btn btn-success btn-sm" data-wd="' + esc(w.id) + '" data-wa="approve">Approve</button> <button class="btn btn-danger btn-sm" data-wd="' + esc(w.id) + '" data-wa="reject">Reject</button>';
+                } else if (w.status === 'APPROVED') {
+                  actions = '<button class="btn btn-primary btn-sm" data-wd="' + esc(w.id) + '" data-wa="mark-paid">Mark Paid</button> <button class="btn btn-danger btn-sm" data-wd="' + esc(w.id) + '" data-wa="reject">Reject</button>';
+                } else if (w.txReference) {
+                  actions = '<span class="mono hint">' + esc(shortAddr(w.txReference)) + '</span>';
+                }
+              }
+              return (
+                '<tr>' +
+                  '<td><strong>' + esc(w.user.username ? '@' + w.user.username : (w.user.firstName || w.user.telegramId)) + '</strong>' + (w.flaggedReason ? '<div style="margin-top:4px"><span class="pill pill-red">Flagged</span></div>' : '') + '</td>' +
+                  '<td class="num"><strong>' + esc(w.amountTon) + ' TON</strong></td>' +
+                  '<td class="mono">' + esc(shortAddr(w.walletAddress)) + ' <button class="btn btn-ghost btn-sm" data-copy="' + esc(w.walletAddress) + '" title="Copy Wallet">' + I.copy + '</button></td>' +
+                  '<td>' + pill(w.status) + '</td>' +
+                  '<td class="hint">' + fmtDate(w.createdAt) + '</td>' +
+                  '<td style="text-align:right;white-space:nowrap">' + actions + '</td>' +
+                '</tr>'
+              );
+            }).join('')
+          : '<tr><td colspan="6"><div class="empty"><strong>No withdrawals here</strong>All manual payout requests will appear in this queue.</div></td></tr>';
+        return (
+          '<div class="banner info"><div class="banner-txt"><strong>Manual payout policy:</strong> Marking a request <strong>PAID</strong> requires an external transaction hash (<code>txReference</code>, min 6 chars) and payment note.</div></div>' +
+          '<div class="card">' +
+            '<div class="card-head">' +
+              '<div class="seg">' +
+                ['ALL', 'PENDING', 'APPROVED', 'PAID', 'REJECTED'].map((st) => '<button class="seg-btn ' + (state.wdStatus === st ? 'active' : '') + '" data-wf="' + st + '">' + st + '</button>').join('') +
+              '</div>' +
+              '<button class="btn btn-sm" id="expWd">' + I.dl + ' CSV</button>' +
+            '</div>' +
+            '<div class="tbl-wrap"><table><thead><tr><th>User</th><th>Amount</th><th>Wallet</th><th>Status</th><th>Requested</th><th style="text-align:right">Actions</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+          '</div>'
+        );
+      }
+
+      function renderLeaderboard() {
+        const items = state.cache.leaderboard || [];
+        return (
+          '<div class="card">' +
+            '<div class="card-head"><div><div class="card-title">Top 20 Referrers</div><div class="card-desc">Ranked strictly by qualified referrals.</div></div></div>' +
+            (items.length
+              ? '<div class="tbl-wrap"><table style="min-width:360px"><thead><tr><th>Rank</th><th>Participant</th><th style="text-align:right">Qualified Referrals</th></tr></thead><tbody>' +
+                items.map((r) => '<tr><td class="num"><strong>' + (r.rank <= 3 ? ['🥇','🥈','🥉'][r.rank - 1] + ' ' : '#') + r.rank + '</strong></td><td>' + esc(r.displayName) + '</td><td style="text-align:right" class="num"><strong>' + r.qualifiedReferrals + '</strong></td></tr>').join('') +
+                '</tbody></table></div>'
+              : '<div class="empty"><strong>No qualified referrals yet</strong>Once referred users complete a verified task, rankings appear here.</div>') +
+          '</div>'
+        );
+      }
+
+      function renderContests() {
+        const items = state.cache.contests || [];
+        if (!items.length) return '<div class="card empty"><strong>No contests configured</strong>Create a contest in D1 to track seasonal prizes.</div>';
+        return '<div class="contest-grid">' + items.map((c) =>
+          '<div class="card card-pad">' +
+            '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:14px">' +
+              '<div class="card-title">' + esc(c.title) + '</div>' + pill(c.status) +
+            '</div>' +
+            '<div class="kv-row"><span>Display Prize Pool</span><strong class="num">' + esc(c.prizePoolTon) + ' TON</strong></div>' +
+            '<div class="kv-row"><span>Winner Slots</span><strong class="num">Top ' + esc(c.winnerCount) + '</strong></div>' +
+          '</div>'
+        ).join('') + '</div>';
+      }
+
+      function renderAudit() {
+        const items = state.cache.audit || [];
+        if (!items.length) return '<div class="card empty"><strong>No audit logs yet</strong>Admin actions like approving payouts, toggling tasks, and updating settings are logged here.</div>';
+        return (
+          '<div class="card">' +
+            '<div class="card-head"><div><div class="card-title">Admin Audit Trail</div><div class="card-desc">Immutable record of administrative actions.</div></div></div>' +
+            '<div class="tbl-wrap"><table><thead><tr><th>Time</th><th>Action</th><th>Admin</th><th>Entity</th><th>Details</th></tr></thead><tbody>' +
+              items.map((l) =>
+                '<tr>' +
+                  '<td class="hint" style="white-space:nowrap">' + fmtDate(l.created_at) + '</td>' +
+                  '<td><span class="pill pill-blue">' + esc(l.action) + '</span></td>' +
+                  '<td><strong>' + esc(l.admin_email) + '</strong><div class="hint">' + esc(l.admin_role) + '</div></td>' +
+                  '<td class="mono">' + esc(l.entity_type) + (l.entity_id ? '<div class="hint">' + esc(shortAddr(l.entity_id)) + '</div>' : '') + '</td>' +
+                  '<td class="mono hint" style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(l.details_json) + '">' + esc(l.details_json) + '</td>' +
+                '</tr>'
+              ).join('') +
+            '</tbody></table></div>' +
+          '</div>'
+        );
+      }
+
+      function renderSettings() {
+        const s = state.cache.settings;
+        if (!s) return '<div class="card empty">Loading settings…</div>';
+        const ro = state.admin.role !== 'SUPER_ADMIN';
+        return (
+          '<form id="sf" class="card">' +
+            '<div class="card-head"><div><div class="card-title">Campaign Settings</div><div class="card-desc">' + (ro ? 'Read-only (SUPER_ADMIN required to edit).' : 'Changes save directly to D1 and reflect across bot &amp; landing.') + '</div></div>' +
+              (!ro ? '<button type="submit" class="btn btn-primary btn-sm">Save Changes</button>' : '') +
+            '</div>' +
+            '<div class="card-pad">' +
+              '<div class="form-grid">' +
+                '<div class="field"><label class="label">Campaign Name</label><input class="input" name="campaignName" value="' + esc(s.campaignName) + '" ' + (ro ? 'disabled' : '') + ' /></div>' +
+                '<div class="field"><label class="label">Min Withdrawal (TON)</label><input class="input num" name="minWithdrawalTon" value="' + esc(s.minWithdrawalTon) + '" ' + (ro ? 'disabled' : '') + ' /></div>' +
+                '<div class="field"><label class="label">Welcome Reward (TON)</label><input class="input num" name="welcomeRewardTon" value="' + esc(s.welcomeRewardTon) + '" ' + (ro ? 'disabled' : '') + ' /></div>' +
+                '<div class="field"><label class="label">Referral Reward (TON)</label><input class="input num" name="referralRewardTon" value="' + esc(s.referralRewardTon) + '" ' + (ro ? 'disabled' : '') + ' /></div>' +
+                '<div class="field"><label class="label">Display Reward Pool (TON)</label><input class="input num" name="displayRewardPoolTon" value="' + esc(s.displayRewardPoolTon) + '" ' + (ro ? 'disabled' : '') + ' /></div>' +
+                '<div class="field"><label class="label">Contest Prize Pool (TON)</label><input class="input num" name="contestPrizePoolTon" value="' + esc(s.contestPrizePoolTon) + '" ' + (ro ? 'disabled' : '') + ' /></div>' +
+              '</div>' +
+              '<div class="field"><label class="label">Welcome Message (Telegram /start)</label><textarea class="textarea" name="welcomeMessage" ' + (ro ? 'disabled' : '') + '>' + esc(s.welcomeMessage) + '</textarea></div>' +
+              '<div class="field"><label class="label">Rules Message (Help / Rules)</label><textarea class="textarea" name="rulesMessage" ' + (ro ? 'disabled' : '') + '>' + esc(s.rulesMessage) + '</textarea></div>' +
+              '<div class="kv-row" style="padding-top:12px">' +
+                '<div><div class="label">Pool Funding Verified</div><div class="hint">Enable ONLY if on-chain funds are actually deposited and verified.</div></div>' +
+                '<label class="switch"><input type="checkbox" name="isPoolFundingVerified" ' + (s.isPoolFundingVerified ? 'checked' : '') + ' ' + (ro ? 'disabled' : '') + ' /><span class="slider"></span></label>' +
+              '</div>' +
+            '</div>' +
+          '</form>'
+        );
+      }
+
+      function renderShell() {
+        if (!state.admin) return renderLogin();
+        const cur = NAV.find((n) => n.id === state.tab) || NAV[0];
+        const initials = String(state.admin.email || 'A').slice(0, 1).toUpperCase();
+        let body = '';
+        if (state.tab === 'overview') body = renderOverview();
+        else if (state.tab === 'users') body = renderUsers();
+        else if (state.tab === 'tasks') body = renderTasks();
+        else if (state.tab === 'withdrawals') body = renderWithdrawals();
+        else if (state.tab === 'leaderboard') body = renderLeaderboard();
+        else if (state.tab === 'contests') body = renderContests();
+        else if (state.tab === 'audit') body = renderAudit();
+        else if (state.tab === 'settings') body = renderSettings();
+
+        app.innerHTML =
+          '<div class="scrim ' + (state.drawer ? 'open' : '') + '" id="scrim"></div>' +
+          '<div class="shell">' +
+            '<aside class="sidebar ' + (state.drawer ? 'open' : '') + '">' +
+              '<div class="sb-brand">' +
+                '<div class="brand-mark sm">' + I.ton + '</div>' +
+                '<div><div class="sb-title">Dtonpay</div><div class="sb-sub">Admin Console</div></div>' +
+              '</div>' +
+              '<nav class="sb-nav" aria-label="Admin sections">' +
+                '<div class="sb-group-label">Workspace</div>' +
+                NAV.map((n) =>
+                  '<button class="nav-item ' + (state.tab === n.id ? 'active' : '') + '" data-tab="' + n.id + '">' +
+                    I[n.icon] + '<span>' + esc(n.label) + '</span>' +
+                    (n.id === 'withdrawals' && state.pendingWdCount > 0 ? '<span class="nav-badge">' + state.pendingWdCount + '</span>' : '') +
+                  '</button>'
+                ).join('') +
+              '</nav>' +
+              '<div class="sb-footer">' +
+                '<a class="nav-item" href="/" target="_blank" rel="noopener">' + I.ext + '<span>View Landing Page</span></a>' +
+                '<div class="admin-chip">' +
+                  '<div class="avatar">' + esc(initials) + '</div>' +
+                  '<div class="admin-meta"><div class="admin-email">' + esc(state.admin.email) + '</div><div class="admin-role">' + esc(state.admin.role) + '</div></div>' +
+                  '<button class="btn btn-ghost btn-sm" id="lo" title="Logout">' + I.logout + '</button>' +
+                '</div>' +
+              '</div>' +
+            '</aside>' +
+            '<div class="main">' +
+              '<header class="topbar">' +
+                '<div class="tb-left">' +
+                  '<button class="btn btn-ghost menu-btn" id="menuBtn" aria-label="Menu">' + I.menu + '</button>' +
+                  '<div><div class="page-title">' + esc(cur.label) + '</div>' + (state.lastUpdated ? '<div class="page-sub hide-sm">Updated ' + esc(state.lastUpdated) + '</div>' : '') + '</div>' +
+                '</div>' +
+                '<div class="tb-right">' +
+                  '<button class="btn btn-sm hide-sm" id="cmdBtn">' + I.search + '<span>Jump</span><span class="kbd">⌘K</span></button>' +
+                  '<button class="btn btn-ghost" id="refBtn" title="Refresh">' + '<span class="' + (state.loading ? 'spin' : '') + '" style="display:grid">' + I.refresh + '</span></button>' +
+                  '<button class="btn btn-ghost" id="themeBtn" title="Toggle theme">' + (state.theme === 'dark' ? I.sun : I.moon) + '</button>' +
+                '</div>' +
+              '</header>' +
+              '<main class="content">' + body + '</main>' +
+            '</div>' +
+          '</div>';
+        bindEvents();
+      }
+
+      function bindEvents() {
+        const g = (id) => document.getElementById(id);
+        if (g('menuBtn')) g('menuBtn').onclick = () => { state.drawer = !state.drawer; renderShell(); };
+        if (g('scrim')) g('scrim').onclick = () => { state.drawer = false; renderShell(); };
+        if (g('themeBtn')) g('themeBtn').onclick = toggleTheme;
+        if (g('refBtn')) g('refBtn').onclick = () => load(true);
+        if (g('cmdBtn')) g('cmdBtn').onclick = openCmdPalette;
+        if (g('lo')) g('lo').onclick = async () => {
+          await api('/auth/logout', { method: 'POST' }).catch(() => {});
+          localStorage.removeItem('dt_tk');
+          state.admin = null;
+          state.err = '';
+          renderLogin();
+        };
+        app.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => go(b.dataset.tab)));
+        app.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => go(b.dataset.go)));
+        app.querySelectorAll('[data-copy]').forEach((b) => (b.onclick = () => copyText(b.dataset.copy)));
+
+        // Users
+        const us = g('userSearch');
+        if (us) {
+          us.oninput = (e) => {
+            const pos = e.target.selectionStart;
+            state.userQ = e.target.value;
+            renderShell();
+            const nu = g('userSearch');
+            if (nu) { nu.focus(); nu.setSelectionRange(pos, pos); }
           };
-          app.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { tab = b.dataset.t; load(); }));
-        } catch {
-          login();
+        }
+        app.querySelectorAll('[data-uf]').forEach((b) => (b.onclick = () => { state.userStatus = b.dataset.uf; renderShell(); }));
+        if (g('expUsers')) g('expUsers').onclick = () => {
+          const rows = (state.cache.users || []).map((u) => [u.id, u.telegramId, u.username || '', u.firstName || '', u.referralCode, u.balance.availableTon, u.status, u.createdAt]);
+          exportCsv('dtonpay-users.csv', ['id', 'telegramId', 'username', 'firstName', 'referralCode', 'availableTon', 'status', 'createdAt'], rows);
+        };
+        app.querySelectorAll('[data-ustatus]').forEach((b) => (b.onclick = () => {
+          const id = b.dataset.ustatus, next = b.dataset.next;
+          openModal({
+            title: next === 'SUSPENDED' ? 'Suspend User' : 'Reactivate User',
+            bodyHtml: '<p style="font-size:13.5px;color:var(--muted)">Are you sure you want to set this user to <strong>' + next + '</strong>?</p>',
+            footHtml: '<button class="btn" onclick="document.getElementById(\\'mclose\\').click()">Cancel</button><button class="btn ' + (next === 'SUSPENDED' ? 'btn-danger' : 'btn-success') + '" id="uconf">Confirm</button>',
+            onMount: () => {
+              g('uconf').onclick = async () => {
+                try {
+                  await api('/admin/users/' + id + '/status', { method: 'PATCH', body: JSON.stringify({ status: next }) });
+                  closeModal(); toast('User updated to ' + next); load();
+                } catch (e) { toast(e.message, 'err'); }
+              };
+            },
+          });
+        }));
+
+        // Tasks
+        if (g('newTaskBtn')) g('newTaskBtn').onclick = () => {
+          openModal({
+            title: 'Create New Task',
+            bodyHtml:
+              '<form id="ntf">' +
+                '<div class="field"><label class="label">Title</label><input class="input" name="title" placeholder="Join @YourChannel" required /></div>' +
+                '<div class="field"><label class="label">Description</label><textarea class="textarea" name="description" placeholder="Instructions shown to users" required></textarea></div>' +
+                '<div class="form-grid">' +
+                  '<div class="field"><label class="label">Type</label><select class="select" name="type"><option value="TELEGRAM_CHANNEL">Telegram Channel</option><option value="X_FOLLOW">X (Twitter) Follow</option></select></div>' +
+                  '<div class="field"><label class="label">Verification</label><select class="select" name="verificationMethod"><option value="TELEGRAM_GET_CHAT_MEMBER">TG Verify</option><option value="SELF_ATTESTATION">Self-Attestation</option></select></div>' +
+                '</div>' +
+                '<div class="form-grid">' +
+                  '<div class="field"><label class="label">Target URL</label><input class="input" name="targetUrl" placeholder="https://t.me/..." /></div>' +
+                  '<div class="field"><label class="label">Telegram Chat ID</label><input class="input" name="telegramChatId" placeholder="@YourChannel" /></div>' +
+                '</div>' +
+                '<div class="field"><label class="label">Reward (TON)</label><input class="input num" name="rewardTon" value="0" /></div>' +
+              '</form>',
+            footHtml: '<button class="btn" onclick="document.getElementById(\\'mclose\\').click()">Cancel</button><button class="btn btn-primary" id="ntsave">Create Task</button>',
+            onMount: () => {
+              g('ntsave').onclick = async () => {
+                const f = g('ntf');
+                if (!f.reportValidity()) return;
+                const fd = new FormData(f);
+                try {
+                  await api('/admin/tasks', { method: 'POST', body: JSON.stringify(Object.fromEntries(fd.entries())) });
+                  closeModal(); toast('Task created'); load();
+                } catch (e) { toast(e.message, 'err'); }
+              };
+            },
+          });
+        };
+        app.querySelectorAll('[data-ttog]').forEach((inp) => (inp.onchange = async () => {
+          try {
+            await api('/admin/tasks/' + inp.dataset.ttog, { method: 'PATCH', body: JSON.stringify({ isActive: inp.checked }) });
+            toast(inp.checked ? 'Task activated' : 'Task paused');
+            load();
+          } catch (e) { inp.checked = !inp.checked; toast(e.message, 'err'); }
+        }));
+        app.querySelectorAll('[data-tarch]').forEach((b) => (b.onclick = () => {
+          const id = b.dataset.tarch, title = b.dataset.ttitle;
+          openModal({
+            title: 'Archive Task',
+            bodyHtml: '<p style="font-size:13.5px;color:var(--muted)">Archive <strong>' + esc(title) + '</strong>? It will be hidden from the Telegram bot.</p>',
+            footHtml: '<button class="btn" onclick="document.getElementById(\\'mclose\\').click()">Cancel</button><button class="btn btn-danger" id="taconf">Archive</button>',
+            onMount: () => {
+              g('taconf').onclick = async () => {
+                try {
+                  await api('/admin/tasks/' + id, { method: 'DELETE' });
+                  closeModal(); toast('Task archived'); load();
+                } catch (e) { toast(e.message, 'err'); }
+              };
+            },
+          });
+        }));
+
+        // Withdrawals
+        app.querySelectorAll('[data-wf]').forEach((b) => (b.onclick = () => { state.wdStatus = b.dataset.wf; renderShell(); }));
+        if (g('expWd')) g('expWd').onclick = () => {
+          const rows = (state.cache.withdrawals || []).map((w) => [w.id, w.user.telegramId, w.user.username || '', w.amountTon, w.walletAddress, w.status, w.txReference || '', w.createdAt]);
+          exportCsv('dtonpay-withdrawals.csv', ['id', 'telegramId', 'username', 'amountTon', 'walletAddress', 'status', 'txReference', 'createdAt'], rows);
+        };
+        app.querySelectorAll('[data-wd]').forEach((b) => (b.onclick = () => {
+          const id = b.dataset.wd, act = b.dataset.wa;
+          if (act === 'mark-paid') {
+            openModal({
+              title: 'Mark Withdrawal PAID',
+              bodyHtml:
+                '<form id="mpf">' +
+                  '<div class="field"><label class="label">External Transaction Hash (txReference)</label><input class="input mono" name="txReference" minlength="6" placeholder="Tonkeeper / Tonviewer tx hash" required /></div>' +
+                  '<div class="field"><label class="label">Payment Note</label><input class="input" name="paymentNote" placeholder="Sent manually via Tonkeeper" required /></div>' +
+                '</form>',
+              footHtml: '<button class="btn" onclick="document.getElementById(\\'mclose\\').click()">Cancel</button><button class="btn btn-primary" id="mpok">Confirm Paid</button>',
+              onMount: () => {
+                g('mpok').onclick = async () => {
+                  const f = g('mpf');
+                  if (!f.reportValidity()) return;
+                  const fd = new FormData(f);
+                  try {
+                    await api('/admin/withdrawals/' + id + '/mark-paid', { method: 'POST', body: JSON.stringify(Object.fromEntries(fd.entries())) });
+                    closeModal(); toast('Marked PAID'); load();
+                  } catch (e) { toast(e.message, 'err'); }
+                };
+              },
+            });
+          } else {
+            openModal({
+              title: act === 'approve' ? 'Approve Withdrawal' : 'Reject Withdrawal',
+              bodyHtml:
+                '<div class="field"><label class="label">Admin Note (optional)</label><input class="input" id="wdNote" placeholder="' + (act === 'reject' ? 'Reason for rejection' : 'Verified — ready to send manually') + '" /></div>' +
+                (act === 'reject' ? '<p class="hint">Rejecting automatically releases the reserved balance back to the user.</p>' : ''),
+              footHtml: '<button class="btn" onclick="document.getElementById(\\'mclose\\').click()">Cancel</button><button class="btn ' + (act === 'approve' ? 'btn-success' : 'btn-danger') + '" id="wdok">Confirm</button>',
+              onMount: () => {
+                g('wdok').onclick = async () => {
+                  try {
+                    await api('/admin/withdrawals/' + id + '/' + act, { method: 'POST', body: JSON.stringify({ adminNote: g('wdNote').value }) });
+                    closeModal(); toast('Withdrawal ' + (act === 'approve' ? 'approved' : 'rejected')); load();
+                  } catch (e) { toast(e.message, 'err'); }
+                };
+              },
+            });
+          }
+        }));
+
+        // Settings
+        const sf = g('sf');
+        if (sf) {
+          sf.onsubmit = async (e) => {
+            e.preventDefault();
+            const fd = new FormData(sf);
+            const payload = {
+              campaignName: fd.get('campaignName'),
+              welcomeRewardTon: fd.get('welcomeRewardTon'),
+              referralRewardTon: fd.get('referralRewardTon'),
+              minWithdrawalTon: fd.get('minWithdrawalTon'),
+              displayRewardPoolTon: fd.get('displayRewardPoolTon'),
+              contestPrizePoolTon: fd.get('contestPrizePoolTon'),
+              welcomeMessage: fd.get('welcomeMessage'),
+              rulesMessage: fd.get('rulesMessage'),
+              isPoolFundingVerified: sf.isPoolFundingVerified.checked,
+            };
+            try {
+              const d = await api('/admin/settings', { method: 'PATCH', body: JSON.stringify(payload) });
+              state.cache.settings = d.settings;
+              toast('Settings saved to D1');
+              renderShell();
+            } catch (err) { toast(err.message, 'err'); }
+          };
+        }
+      }
+
+      function go(tabId) {
+        state.tab = tabId;
+        state.drawer = false;
+        load();
+      }
+
+      async function load(manual = false) {
+        state.loading = true;
+        try {
+          const me = await api('/auth/me');
+          state.admin = me.admin;
+          if (state.tab === 'overview') {
+            const [s, h, lb] = await Promise.all([api('/admin/summary'), fetchHealth(), api('/admin/leaderboard')]);
+            state.cache.summary = s;
+            state.cache.health = h;
+            state.cache.miniLb = lb.items || [];
+            state.pendingWdCount = s.metrics.pendingWithdrawals || 0;
+          } else if (state.tab === 'users') {
+            const d = await api('/admin/users');
+            state.cache.users = d.items || [];
+          } else if (state.tab === 'tasks') {
+            const d = await api('/admin/tasks');
+            state.cache.tasks = d.items || [];
+          } else if (state.tab === 'withdrawals') {
+            const d = await api('/admin/withdrawals');
+            state.cache.withdrawals = d.items || [];
+            state.pendingWdCount = state.cache.withdrawals.filter((w) => w.status === 'PENDING').length;
+          } else if (state.tab === 'leaderboard') {
+            const d = await api('/admin/leaderboard');
+            state.cache.leaderboard = d.items || [];
+          } else if (state.tab === 'contests') {
+            const d = await api('/admin/contests');
+            state.cache.contests = d.items || [];
+          } else if (state.tab === 'audit') {
+            const d = await api('/admin/audit-logs');
+            state.cache.audit = d.items || [];
+          } else if (state.tab === 'settings') {
+            const d = await api('/admin/settings');
+            state.cache.settings = d.settings;
+          }
+          state.lastUpdated = new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+          if (manual) toast('Refreshed');
+        } catch (e) {
+          if (String(e.message).toLowerCase().includes('auth') || String(e.message).includes('401')) {
+            state.admin = null;
+            localStorage.removeItem('dt_tk');
+          } else {
+            toast(e.message, 'err');
+          }
+        } finally {
+          state.loading = false;
+          renderShell();
         }
       }
       load();
