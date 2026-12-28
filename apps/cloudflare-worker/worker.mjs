@@ -580,19 +580,38 @@ async function handleTelegramUpdate(update, env) {
         languageCode: from.language_code,
         referralCode: refCode,
       });
-      const lines = [`Welcome to ${reg.settings.campaignName}!`, '', reg.settings.welcomeMessage];
-      if (reg.welcomeCredited)
-        lines.push('', `Welcome reward credited: ${reg.settings.welcomeRewardTon} TON`);
-      if (reg.referralNote) lines.push('', `Note: ${reg.referralNote}`);
-      lines.push(
-        '',
-        `Available balance: ${reg.balance.availableTon} TON`,
-        `Displayed campaign pool: ${reg.settings.displayRewardPoolTon} TON (${reg.settings.isPoolFundingVerified ? 'verified by admin' : 'display target only — not proof of on-chain funding'})`,
-        'Payout method: Manual admin processing (not instant).',
-      );
+      const displayName = escapeHtml(from.first_name || from.username || 'there');
+      const poolNote = reg.settings.isPoolFundingVerified
+        ? 'verified by admin'
+        : 'target only — not on-chain proof';
+      const lines = [
+        `💎 <b>${escapeHtml(reg.settings.campaignName)}</b>`,
+        ``,
+        `Hey <b>${displayName}</b> 👋, welcome aboard!`,
+        ``,
+        `<blockquote>${escapeHtml(reg.settings.welcomeMessage)}</blockquote>`,
+        ``,
+        `<b>┌ Account Summary</b>`,
+        `│ 💰 Balance: <code>${escapeHtml(reg.balance.availableTon)} TON</code>`,
+        reg.welcomeCredited
+          ? `│ 🎁 Welcome Bonus: <code>+${escapeHtml(reg.settings.welcomeRewardTon)} TON</code> credited!`
+          : null,
+        `│ 🔥 Daily Check-In: Up to <code>0.002 TON/day</code>`,
+        `│ 👥 Referral Bonus: <code>${escapeHtml(reg.settings.referralRewardTon)} TON</code> / qualified`,
+        `│ 🔑 Min Withdrawal: <code>${escapeHtml(reg.settings.minWithdrawalTon)} TON</code>`,
+        `<b>└</b>`,
+        reg.referralNote ? `\nℹ️ <i>${escapeHtml(reg.referralNote)}</i>` : null,
+        ``,
+        `🏆 Displayed Pool: <b>${escapeHtml(reg.settings.displayRewardPoolTon)} TON</b> <i>(${poolNote})</i>`,
+        `🛡 Payouts: <i>Manual admin processing (not instant)</i>`,
+        ``,
+        `Tap a button below to get started ↓`,
+      ].filter((l) => l !== null);
       await tgCall(token, 'sendMessage', {
         chat_id: chatId,
         text: lines.join('\n'),
+        parse_mode: 'HTML',
+        disable_web_page_preview: true,
         reply_markup: mainMenuKb(),
       });
       return;
