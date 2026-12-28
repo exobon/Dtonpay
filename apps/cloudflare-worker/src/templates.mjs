@@ -157,15 +157,29 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
       }
 
       body { transition: background-color 0.22s ease, color 0.22s ease; }
+      [data-theme="dark"] body { background: var(--bg); color: var(--ink); }
       [data-theme="dark"] .site-header,
-      [data-theme="dark"] header { background: rgba(7, 17, 30, 0.88) !important; border-color: var(--line) !important; }
+      [data-theme="dark"] header { background: rgba(7, 17, 30, 0.9) !important; border-color: var(--line) !important; }
+      [data-theme="dark"] .step-card,
       [data-theme="dark"] .neo-card,
+      [data-theme="dark"] .lb-card,
+      [data-theme="dark"] .payout-card,
+      [data-theme="dark"] .pillar-card,
       [data-theme="dark"] .t-card,
-      [data-theme="dark"] .faq-item,
+      [data-theme="dark"] details.faq-item,
       [data-theme="dark"] .lb-item,
-      [data-theme="dark"] .stat-card { background: var(--paper); border-color: var(--line); color: var(--ink); }
+      [data-theme="dark"] .stat-card { background: var(--paper) !important; border-color: var(--line) !important; color: var(--ink) !important; }
+      [data-theme="dark"] .neo-card { border-color: var(--ton-soft-border) !important; box-shadow: 7px 7px 0 rgba(0, 152, 234, 0.45) !important; }
+      [data-theme="dark"] .trophy-banner,
+      [data-theme="dark"] .pool-explain { background: var(--inset) !important; border-color: var(--line) !important; color: var(--muted) !important; }
+      [data-theme="dark"] .neo-callout { background: rgba(0, 152, 234, 0.14) !important; border-color: var(--ton-soft-border) !important; color: #bae6fd !important; }
+      [data-theme="dark"] .t-icon.x { background: #1e293b !important; color: #f8fafc !important; }
+      [data-theme="dark"] .badge-neutral { background: #1e293b !important; color: #cbd5e1 !important; border-color: #334155 !important; }
+      [data-theme="dark"] .badge-dark { background: #13253d !important; color: #38bdf8 !important; border-color: var(--ton-soft-border) !important; }
+      [data-theme="dark"] .badge-green { border-color: rgba(16, 185, 129, 0.35) !important; color: #34d399 !important; }
+      [data-theme="dark"] .btn-primary { background: #1e293b !important; color: #f8fafc !important; border-color: var(--line-strong) !important; }
       [data-theme="dark"] .btn-outline,
-      [data-theme="dark"] .btn-ghost { background: var(--inset); color: var(--ink); border-color: var(--line-strong); }
+      [data-theme="dark"] .btn-ghost { background: var(--inset) !important; color: var(--ink) !important; border-color: var(--line-strong) !important; }
       [data-theme="dark"] .hero-title,
       [data-theme="dark"] h1,
       [data-theme="dark"] h2,
@@ -173,7 +187,10 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
       [data-theme="dark"] summary,
       [data-theme="dark"] .t-title { color: var(--ink); }
       [data-theme="dark"] .t-sub,
-      [data-theme="dark"] .faq-item p { color: var(--muted); }
+      [data-theme="dark"] .faq-item p,
+      [data-theme="dark"] .nav-link { color: var(--muted); }
+      [data-theme="dark"] .nav-link:hover { color: #38bdf8; }
+      [data-theme="dark"] .lb-empty { background: var(--inset) !important; border-color: var(--line-strong) !important; }
       .theme-btn {
         width: 38px; height: 38px; border-radius: 11px; border: 1.5px solid var(--line);
         background: var(--paper); color: var(--ink); display: inline-grid; place-items: center;
