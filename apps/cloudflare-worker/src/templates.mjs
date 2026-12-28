@@ -137,6 +137,50 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
         --amber-bd: #f59e0b;
       }
 
+      [data-theme="dark"] {
+        --bg: #07111e;
+        --paper: #0e1c2f;
+        --inset: #13253d;
+        --dark: #050c16;
+        --dark-card: #0b1829;
+        --dark-bar: #10233b;
+        --ink: #ecf3fb;
+        --muted: #9eb3cc;
+        --line: rgba(186, 224, 252, 0.14);
+        --line-strong: rgba(186, 224, 252, 0.28);
+        --ton-soft: rgba(0, 152, 234, 0.18);
+        --ton-soft-border: rgba(56, 189, 248, 0.35);
+        --green-bg: rgba(15, 159, 110, 0.2);
+        --amber-bg: rgba(245, 158, 11, 0.16);
+        --amber-tx: #fbbf24;
+        --amber-bd: #d97706;
+      }
+
+      body { transition: background-color 0.22s ease, color 0.22s ease; }
+      [data-theme="dark"] .site-header,
+      [data-theme="dark"] header { background: rgba(7, 17, 30, 0.88) !important; border-color: var(--line) !important; }
+      [data-theme="dark"] .neo-card,
+      [data-theme="dark"] .t-card,
+      [data-theme="dark"] .faq-item,
+      [data-theme="dark"] .lb-item,
+      [data-theme="dark"] .stat-card { background: var(--paper); border-color: var(--line); color: var(--ink); }
+      [data-theme="dark"] .btn-outline,
+      [data-theme="dark"] .btn-ghost { background: var(--inset); color: var(--ink); border-color: var(--line-strong); }
+      [data-theme="dark"] .hero-title,
+      [data-theme="dark"] h1,
+      [data-theme="dark"] h2,
+      [data-theme="dark"] h3,
+      [data-theme="dark"] summary,
+      [data-theme="dark"] .t-title { color: var(--ink); }
+      [data-theme="dark"] .t-sub,
+      [data-theme="dark"] .faq-item p { color: var(--muted); }
+      .theme-btn {
+        width: 38px; height: 38px; border-radius: 11px; border: 1.5px solid var(--line);
+        background: var(--paper); color: var(--ink); display: inline-grid; place-items: center;
+        cursor: pointer; flex-shrink: 0; font-size: 16px; transition: transform 0.15s ease, border-color 0.15s ease;
+      }
+      .theme-btn:hover { transform: translateY(-1px); border-color: var(--ton); }
+
       * {
         box-sizing: border-box;
         margin: 0;
@@ -1327,6 +1371,12 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
         }
       }
     </style>
+    <script>
+      (function () {
+        var t = localStorage.getItem('dt_theme') || (window.matchMedia && window.matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light');
+        document.documentElement.setAttribute('data-theme', t);
+      })();
+    </script>
   </head>
   <body>
     <header>
@@ -1352,6 +1402,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
             <a href="#leaderboard" class="nav-link">Leaderboard</a>
             <a href="#tasks" class="nav-link">Tasks</a>
             <a href="#faq" class="nav-link">FAQ</a>
+            <button type="button" id="themeToggle" class="theme-btn" title="Switch Dark / Light mode" aria-label="Switch dark or light mode">🌙</button>
             <a href="${botUrlEsc}"${botTargetAttr} class="btn btn-ton">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M21.8 4.6c.3-.9-.5-1.7-1.4-1.4L2.9 9.9c-1 .4-.9 1.8.1 2.1l4.5 1.4 1.7 5.3c.3.9 1.4 1.1 2 .4l2.5-2.5 4.6 3.4c.8.6 1.9.1 2.1-.8L21.8 4.6ZM9.3 13.1l8.6-5.4c.2-.1.4.2.2.3l-7.1 6.4-.3 3.2-1.4-4.5Z"/>
@@ -2071,6 +2122,21 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
           });
         })
         .catch(() => {});
+
+      const themeBtn = document.getElementById('themeToggle');
+      const syncThemeIcon = () => {
+        if (!themeBtn) return;
+        themeBtn.textContent = document.documentElement.getAttribute('data-theme') === 'dark' ? '☀️' : '🌙';
+      };
+      syncThemeIcon();
+      if (themeBtn) {
+        themeBtn.addEventListener('click', () => {
+          const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+          document.documentElement.setAttribute('data-theme', next);
+          try { localStorage.setItem('dt_theme', next); } catch {}
+          syncThemeIcon();
+        });
+      }
     </script>
   </body>
 </html>`;
