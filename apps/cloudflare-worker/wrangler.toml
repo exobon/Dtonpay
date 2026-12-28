@@ -41,3 +41,24 @@ database_id = "cd4cd456-db1a-49f2-8b11-60899ca3a363"
 # - TELEGRAM_BOT_TOKEN      (bot token from @BotFather)
 # - TELEGRAM_WEBHOOK_SECRET (random secret token for verifying Telegram webhook requests)
 # - HEALTH_TOKEN            (optional bearer token for authenticated detailed GET /health diagnostics)
+
+# Environment overrides — create a separate D1 database for dev/staging (`wrangler d1 create dtonpay-db-dev`)
+# and deploy with `wrangler deploy --env dev` or `wrangler deploy --env prod`:
+#
+# [env.dev]
+# name = "dtonpay-dev"
+# [[env.dev.d1_databases]]
+# binding = "DB"
+# database_name = "dtonpay-db-dev"
+# database_id = "<DEV_D1_DATABASE_ID>"
+# [env.dev.vars]
+# APP_URL = "https://dtonpay-dev.<your-subdomain>.workers.dev"
+#
+# [env.prod]
+# name = "dtonpay"
+# [[env.prod.d1_databases]]
+# binding = "DB"
+# database_name = "dtonpay-db"
+# database_id = "<PROD_D1_DATABASE_ID>"
+# [env.prod.vars]
+# APP_URL = "https://dtonpay.<your-subdomain>.workers.dev"
