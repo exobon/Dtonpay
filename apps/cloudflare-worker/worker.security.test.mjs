@@ -339,3 +339,43 @@ test('rejects over-cap redeem, invalid units, and unconfigured ad rewards', asyn
   }), env);
   assert.equal(rAdUnconf.status, 503);
 });
+
+test('enforces JWT_SECRET >= 32 chars, HSTS/CSP headers, and 429 rate limiting', async () => {
+  // Weak JWT_SECRET (20 chars) must fail with 503 AUTH_NOT_CONFIGURED
+  const weakEnv = makeEnv({ JWT_SECRET: 'short_secret_20chars' });
+  const rWeak = await worker.fetch(req('/api/v1/auth/login', {
+    method: 'POST', ip: '9.9.9.1', body: { email: 'a@b.com', password: 'password1234' },
+  }), weakEnv);
+  assert.equal(rWeak.status, 503);
+  assert.equal(rWeak.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(rWeak.headers.get('x-frame-options'), 'DENY');
+  assert.match(rWeak.headers.get('strict-transport-security') || '', /max-age=31536000/);
+  assert.ok(rWeak.headers.get('content-security-policy'));
+
+  // Landing HTML security headers
+  const env = makeEnv();
+  const rHome = await worker.fetch(req('/', { ip: '9.9.9.2' }), env);
+  assert.equal(rHome.status, 200);
+  assert.equal(rHome.headers.get('x-frame-options'), 'DENY');
+  assert.match(rHome.headers.get('content-security-policy') || '', /frame-ancestors 'none'/);
+
+  // /app allows Telegram framing via CSP frame-ancestors
+  env.DB._tables.app_assets.push({ key: 'tma_html_v1', value: '<html><body>ok</body></html>', updated_at: new Date().toISOString() });
+  const rApp = await worker.fetch(req('/app', { ip: '9.9.9.3' }), env);
+  assert.equal(rApp.status, 200);
+  assert.equal(rApp.headers.get('x-frame-options'), null);
+  assert.match(rApp.headers.get('content-security-policy') || '', /web\.telegram\.org/);
+
+  // Rate limit /api/v1/auth/login (limit 10 / 60s per IP) -> 11th request returns 429
+  let lastStatus = 0;
+  let retryAfter = null;
+  for (let i = 0; i < 11; i++) {
+    const r = await worker.fetch(req('/api/v1/auth/login', {
+      method: 'POST', ip: '8.8.8.8', body: { email: 'x@y.com', password: 'wrongpassword' },
+    }), env);
+    lastStatus = r.status;
+    retryAfter = r.headers.get('retry-after');
+  }
+  assert.equal(lastStatus, 429);
+  assert.ok(Number(retryAfter) >= 1);
+});

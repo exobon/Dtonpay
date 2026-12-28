@@ -12,9 +12,31 @@ database_id = "cd4cd456-db1a-49f2-8b11-60899ca3a363"
 # [vars]
 # TELEGRAM_BOT_USERNAME = "[YOUR_BOT_USERNAME]"
 # SUPPORT_LINK = "[YOUR_SUPPORT_LINK]"
+# ADSGRAM_BLOCK_ID = ""      # optional: AdsGram rewarded video block ID
+# MONETAG_ZONE_ID = ""       # optional: Monetag TMA zone ID (fallback waterfall)
+# MONETAG_SDK_URL = ""       # optional: override Monetag SDK URL (default: https://libtl.com/sdk.js)
+
+# Optional Cloudflare Rate Limiting bindings (Worker falls back to bounded in-memory sliding window if unset):
+# [[unsafe.bindings]]
+# name = "RL_AUTH"
+# type = "ratelimit"
+# namespace_id = "1001"
+# simple = { limit = 10, period = 60 }
+#
+# [[unsafe.bindings]]
+# name = "RL_WITHDRAW"
+# type = "ratelimit"
+# namespace_id = "1002"
+# simple = { limit = 5, period = 60 }
+#
+# [[unsafe.bindings]]
+# name = "RL_GAME"
+# type = "ratelimit"
+# namespace_id = "1003"
+# simple = { limit = 40, period = 60 }
 
 # Required secrets — set via `wrangler secret put <NAME>` or Cloudflare Dashboard (never commit real values):
-# - JWT_SECRET              (random 64-char hex string for admin session JWTs)
+# - JWT_SECRET              (random 64-char hex string; minimum 32 chars enforced)
 # - INTERNAL_API_SECRET     (random 64-char hex string for internal bootstrap endpoint)
 # - TELEGRAM_BOT_TOKEN      (bot token from @BotFather)
 # - TELEGRAM_WEBHOOK_SECRET (random secret token for verifying Telegram webhook requests)

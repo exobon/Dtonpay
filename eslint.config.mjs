@@ -27,4 +27,21 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    files: ['apps/cloudflare-worker/**/*.mjs'],
+    languageOptions: {
+      globals: {
+        atob: 'readonly',
+        btoa: 'readonly',
+        crypto: 'readonly',
+        fetch: 'readonly',
+        Request: 'readonly',
+        Response: 'readonly',
+        TextDecoder: 'readonly',
+        TextEncoder: 'readonly',
+        URL: 'readonly',
+        URLSearchParams: 'readonly',
+      },
+    },
+  },
 );

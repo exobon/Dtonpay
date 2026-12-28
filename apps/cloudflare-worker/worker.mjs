@@ -175,7 +175,7 @@ function getBotConfig(env) {
   const botUrl = validBotUser ? `https://t.me/${botUsername}` : '#bot-setup';
 
   const rawSupport = String(env.SUPPORT_LINK || '').trim();
-  const validSupport = /^https:\/\/(t\.me|telegram\.me)\/[A-Za-z0-9_+/\-]{3,}$/i.test(rawSupport);
+  const validSupport = /^https:\/\/(t\.me|telegram\.me)\/[A-Za-z0-9_+/-]{3,}$/i.test(rawSupport);
   const supportUrl = validSupport ? rawSupport : botUrl !== '#bot-setup' ? botUrl : '#faq';
 
   return {
@@ -187,13 +187,97 @@ function getBotConfig(env) {
   };
 }
 
+const CSP_PUBLIC = [
+  "default-src 'self'",
+  "img-src 'self' data: https://cdn.jsdelivr.net https:",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "script-src 'self' 'unsafe-inline'",
+  "connect-src 'self'",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+].join('; ');
+
+const CSP_TMA = [
+  "default-src 'self'",
+  "img-src 'self' data: https:",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "script-src 'self' 'unsafe-inline' https://telegram.org https://sad.adsgram.ai https://libtl.com",
+  "connect-src 'self' https://sad.adsgram.ai https://libtl.com https://telegram.org",
+  "frame-ancestors https://web.telegram.org https://*.telegram.org",
+  "base-uri 'self'",
+].join('; ');
+
+const BASE_SECURITY_HEADERS = {
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+};
+
+function htmlHeaders({ csp = CSP_PUBLIC, frameDeny = true, cacheControl } = {}) {
+  const h = {
+    'Content-Type': 'text/html; charset=utf-8',
+    ...BASE_SECURITY_HEADERS,
+    'Content-Security-Policy': csp,
+  };
+  if (frameDeny) h['X-Frame-Options'] = 'DENY';
+  if (cacheControl) h['Cache-Control'] = cacheControl;
+  return h;
+}
+
+// Bounded in-memory sliding-window rate limiter (with optional Cloudflare Rate Limit binding)
+const RL_STORE = new Map();
+function pruneRlStore(nowMs) {
+  if (RL_STORE.size < 500) return;
+  for (const [k, entry] of RL_STORE) {
+    if (entry.resetAt <= nowMs) RL_STORE.delete(k);
+  }
+}
+
+async function checkRateLimit(req, env, bucket, limit, windowSec = 60, subject = '') {
+  const binding = env?.[`RL_${bucket.toUpperCase()}`];
+  const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
+  const key = `${bucket}:${subject || ip}`;
+  if (binding && typeof binding.limit === 'function') {
+    const res = await binding.limit({ key });
+    if (!res?.success) {
+      return jsonRes(
+        { success: false, error: { code: 'RATE_LIMITED', message: 'Too many requests. Please slow down.' } },
+        429,
+        { 'Retry-After': String(windowSec) },
+      );
+    }
+    return null;
+  }
+  const nowMs = Date.now();
+  pruneRlStore(nowMs);
+  const windowMs = windowSec * 1000;
+  let entry = RL_STORE.get(key);
+  if (!entry || entry.resetAt <= nowMs) {
+    entry = { count: 0, resetAt: nowMs + windowMs };
+    RL_STORE.set(key, entry);
+  }
+  entry.count += 1;
+  if (entry.count > limit) {
+    const retryAfter = Math.max(1, Math.ceil((entry.resetAt - nowMs) / 1000));
+    return jsonRes(
+      { success: false, error: { code: 'RATE_LIMITED', message: 'Too many requests. Please slow down.' } },
+      429,
+      { 'Retry-After': String(retryAfter) },
+    );
+  }
+  return null;
+}
+
 function jsonRes(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
-      'X-Content-Type-Options': 'nosniff',
+      ...BASE_SECURITY_HEADERS,
       'X-Frame-Options': 'DENY',
+      'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
       ...headers,
     },
   });
@@ -217,7 +301,7 @@ function parseCookies(req) {
   return map;
 }
 function getJwtSecret(env) {
-  return env.JWT_SECRET && env.JWT_SECRET.length >= 16 ? env.JWT_SECRET : null;
+  return env.JWT_SECRET && env.JWT_SECRET.length >= 32 ? env.JWT_SECRET : null;
 }
 
 async function getAdminFromRequest(req, env) {
@@ -3258,26 +3342,37 @@ function renderLandingHtml(env, stats) {
         .then((r) => (r.ok ? r.json() : null))
         .then((j) => {
           const box = document.getElementById('lbl');
+          if (!box) return;
+          box.textContent = '';
           if (!j || !j.success || !j.data || !j.data.items || !j.data.items.length) {
             const ctaUrl = (window.__DTONPAY_CONFIG__ && window.__DTONPAY_CONFIG__.botUrl) || '#bot-setup';
-            box.innerHTML =
-              '<div class="lb-empty"><p>Leaderboard opens as soon as the first referrals qualify — claim an early top-10 spot now.</p><a href="' +
-              ctaUrl +
-              '" class="btn btn-ton" style="padding:8px 16px;font-size:12.5px">Start Referring →</a></div>';
+            const empty = document.createElement('div');
+            empty.className = 'lb-empty';
+            const p = document.createElement('p');
+            p.textContent = 'Leaderboard opens as soon as the first referrals qualify — claim an early top-10 spot now.';
+            const a = document.createElement('a');
+            a.href = ctaUrl;
+            a.className = 'btn btn-ton';
+            a.style.cssText = 'padding:8px 16px;font-size:12.5px';
+            a.textContent = 'Start Referring →';
+            empty.append(p, a);
+            box.appendChild(empty);
             return;
           }
-          box.innerHTML = j.data.items
-            .map(
-              (i) =>
-                '<div class="lb-item"><div><strong>#' +
-                i.rank +
-                '</strong> &nbsp;' +
-                i.displayName +
-                '</div><span class="badge badge-ton">' +
-                i.qualifiedReferrals +
-                ' qualified</span></div>',
-            )
-            .join('');
+          j.data.items.forEach((i) => {
+            const row = document.createElement('div');
+            row.className = 'lb-item';
+            const left = document.createElement('div');
+            const rank = document.createElement('strong');
+            rank.textContent = '#' + String(i.rank ?? '');
+            left.appendChild(rank);
+            left.appendChild(document.createTextNode('  ' + String(i.displayName ?? '')));
+            const badge = document.createElement('span');
+            badge.className = 'badge badge-ton';
+            badge.textContent = String(i.qualifiedReferrals ?? 0) + ' qualified';
+            row.append(left, badge);
+            box.appendChild(row);
+          });
         })
         .catch(() => {});
     </script>
@@ -3920,7 +4015,11 @@ function renderAdminHtml() {
       function toast(msg, kind = 'ok') {
         const el = document.createElement('div');
         el.className = 'toast ' + kind;
-        el.innerHTML = '<span class="t-dot"></span><span>' + esc(msg) + '</span>';
+        const dot = document.createElement('span');
+        dot.className = 't-dot';
+        const txt = document.createElement('span');
+        txt.textContent = String(msg ?? '');
+        el.append(dot, txt);
         toastRoot.appendChild(el);
         setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .2s'; setTimeout(() => el.remove(), 220); }, 2800);
       }
@@ -4907,7 +5006,7 @@ export default {
           }
         }
         return new Response(renderLandingHtml(env, stats), {
-          headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=60' },
+          headers: htmlHeaders({ cacheControl: 'public, max-age=60' }),
         });
       }
 
@@ -4931,7 +5030,7 @@ export default {
             ],
             env,
           ),
-          { headers: { 'Content-Type': 'text/html; charset=utf-8' } },
+          { headers: htmlHeaders() },
         );
       }
 
@@ -4955,13 +5054,13 @@ export default {
             ],
             env,
           ),
-          { headers: { 'Content-Type': 'text/html; charset=utf-8' } },
+          { headers: htmlHeaders() },
         );
       }
 
       if (method === 'GET' && path === '/admin') {
         return new Response(renderAdminHtml(), {
-          headers: { 'Content-Type': 'text/html; charset=utf-8', 'X-Frame-Options': 'DENY' },
+          headers: htmlHeaders(),
         });
       }
 
@@ -5034,6 +5133,11 @@ export default {
       }
 
       // Admin Auth
+      if (path.startsWith('/api/v1/auth/')) {
+        const rl = await checkRateLimit(req, env, 'auth', 10, 60);
+        if (rl) return rl;
+      }
+
       if (method === 'POST' && path === '/api/v1/auth/login') {
         const secret = getJwtSecret(env);
         if (!secret) return fail('AUTH_NOT_CONFIGURED', 'JWT_SECRET is not configured.', 503);
@@ -5274,6 +5378,8 @@ export default {
 
         const wdMatch = path.match(/^\/api\/v1\/admin\/withdrawals\/([^/]+)\/(approve|reject|mark-paid)$/);
         if (method === 'POST' && wdMatch) {
+          const rl = await checkRateLimit(req, env, 'withdraw', 10, 60, `adm:${admin.sub}`);
+          if (rl) return rl;
           if (!hasRole('ADMIN')) return fail('FORBIDDEN', 'ADMIN role required.', 403);
           const [, wdId, action] = wdMatch;
           const target = action === 'approve' ? 'APPROVED' : action === 'reject' ? 'REJECTED' : 'PAID';
@@ -5507,11 +5613,11 @@ export default {
           .first();
         if (row?.value) {
           return new Response(row.value, {
-            headers: {
-              'Content-Type': 'text/html; charset=utf-8',
-              'Cache-Control': 'no-store, no-cache, must-revalidate',
-              'X-Content-Type-Options': 'nosniff',
-            },
+            headers: htmlHeaders({
+              csp: CSP_TMA,
+              frameDeny: false,
+              cacheControl: 'no-store, no-cache, must-revalidate',
+            }),
           });
         }
         return new Response('Mini App asset pending upload.', { status: 503 });
@@ -5527,6 +5633,17 @@ export default {
           return fail('UNAUTHORIZED', 'Open this Mini App from the official Telegram bot.', 401);
         }
         const tgId = String(tgu.id);
+        if (path === '/api/v1/tma/withdraw') {
+          const rl = await checkRateLimit(req, env, 'withdraw', 5, 60, `tma:${tgId}`);
+          if (rl) return rl;
+        } else if (
+          path.startsWith('/api/v1/tma/game/') ||
+          path === '/api/v1/tma/ad-reward' ||
+          path === '/api/v1/tma/checkin'
+        ) {
+          const rl = await checkRateLimit(req, env, 'game', 40, 60, `tma:${tgId}`);
+          if (rl) return rl;
+        }
         const ts = nowIso();
         const td = ts.slice(0, 10);
         const yd = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
