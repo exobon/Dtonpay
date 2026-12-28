@@ -550,6 +550,7 @@
         { id: 'leaderboard', label: 'Leaderboard', icon: 'trophy' },
         { id: 'contests', label: 'Contests', icon: 'flag' },
         { id: 'audit', label: 'Audit Logs', icon: 'shield' },
+        { id: 'team', label: 'Team & Staff', icon: 'users' },
         { id: 'settings', label: 'Settings', icon: 'sliders' },
       ];
 
@@ -965,6 +966,43 @@
         );
       }
 
+      function renderTeam() {
+        if (state.admin.role !== 'SUPER_ADMIN') {
+          return '<div class="card card-pad empty"><strong>Super Admin Only</strong>Only a <code>SUPER_ADMIN</code> can view or manage team staff accounts.</div>';
+        }
+        const items = state.cache.team || [];
+        const rolePill = (r) => {
+          if (r === 'SUPER_ADMIN') return '<span class="pill pill-blue"><span class="dot"></span>SUPER_ADMIN</span>';
+          if (r === 'ADMIN') return '<span class="pill pill-green"><span class="dot"></span>ADMIN</span>';
+          return '<span class="pill pill-gray"><span class="dot"></span>SUPPORT</span>';
+        };
+        const rows = items.length
+          ? items.map((m) => {
+              const isSelf = m.email === state.admin.email;
+              return (
+                '<tr>' +
+                  '<td><strong>' + esc(m.name) + (isSelf ? ' <span class="pill pill-blue" style="margin-left:6px">You</span>' : '') + '</strong><div class="hint">' + esc(m.email) + '</div></td>' +
+                  '<td>' + rolePill(m.role) + '</td>' +
+                  '<td><label class="switch" title="' + (isSelf ? 'Cannot deactivate yourself' : 'Toggle Active') + '"><input type="checkbox" data-mtog="' + esc(m.id) + '" ' + (m.isActive ? 'checked' : '') + ' ' + (isSelf ? 'disabled' : '') + ' /><span class="slider"></span></label></td>' +
+                  '<td class="hint">' + fmtDate(m.lastLoginAt) + '</td>' +
+                  '<td class="hint">' + fmtDate(m.createdAt) + '</td>' +
+                  '<td style="text-align:right"><button class="btn btn-sm" data-medit="' + esc(m.id) + '">Edit</button></td>' +
+                '</tr>'
+              );
+            }).join('')
+          : '<tr><td colspan="6"><div class="empty"><strong>No team members yet</strong>Click Add Staff to invite your first admin or support member.</div></td></tr>';
+        return (
+          '<div class="banner info"><div class="banner-txt"><strong>Role Guide:</strong> <code>SUPPORT</code> (view only) • <code>ADMIN</code> (users, tasks, withdrawals, audit) • <code>SUPER_ADMIN</code> (full access + settings + team)</div></div>' +
+          '<div class="card">' +
+            '<div class="card-head">' +
+              '<div><div class="card-title">Team &amp; Staff (' + items.filter((x) => x.isActive).length + ' active)</div><div class="card-desc">Add Admins, Support staff, or additional Super Admins securely.</div></div>' +
+              '<button class="btn btn-primary btn-sm" id="addStaffBtn">' + I.plus + ' Add Staff</button>' +
+            '</div>' +
+            '<div class="tbl-wrap"><table><thead><tr><th>Member</th><th>Role</th><th>Active</th><th>Last Login</th><th>Created</th><th style="text-align:right">Actions</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+          '</div>'
+        );
+      }
+
       function renderSettings() {
         const s = state.cache.settings;
         if (!s) return '<div class="card empty">Loading settings…</div>';
@@ -1006,6 +1044,7 @@
         else if (state.tab === 'leaderboard') body = renderLeaderboard();
         else if (state.tab === 'contests') body = renderContests();
         else if (state.tab === 'audit') body = renderAudit();
+        else if (state.tab === 'team') body = renderTeam();
         else if (state.tab === 'settings') body = renderSettings();
 
         app.innerHTML =
@@ -1207,6 +1246,73 @@
           }
         }));
 
+        // Team & Staff
+        if (g('addStaffBtn')) g('addStaffBtn').onclick = () => {
+          openModal({
+            title: 'Add Team Staff Member',
+            bodyHtml:
+              '<form id="stf">' +
+                '<div class="field"><label class="label">Full Name</label><input class="input" name="name" minlength="2" placeholder="e.g. Rahul Sharma" required /></div>' +
+                '<div class="field"><label class="label">Email Address</label><input class="input" name="email" type="email" placeholder="staff@example.com" required /></div>' +
+                '<div class="field"><label class="label">Role</label><select class="select" name="role"><option value="SUPPORT">SUPPORT — View only</option><option value="ADMIN" selected>ADMIN — Users, tasks, payouts, audit</option><option value="SUPER_ADMIN">SUPER_ADMIN — Full access + team &amp; settings</option></select></div>' +
+                '<div class="field"><label class="label">Temporary Password (12+ chars)</label><div class="pw-wrap"><input class="input" id="stPw" name="password" type="password" minlength="12" placeholder="Minimum 12 characters" required /><button type="button" id="stPwTog" class="pw-toggle" aria-label="Toggle password">' + I.eye + '</button></div></div>' +
+              '</form>',
+            footHtml: '<button class="btn" onclick="document.getElementById(\'mclose\').click()">Cancel</button><button class="btn btn-primary" id="stSave">Create Member</button>',
+            onMount: () => {
+              const p = g('stPw'), t = g('stPwTog');
+              t.onclick = () => { const s = p.type === 'text'; p.type = s ? 'password' : 'text'; t.innerHTML = s ? I.eye : I.eyeOff; };
+              g('stSave').onclick = async () => {
+                const f = g('stf');
+                if (!f.reportValidity()) return;
+                const fd = new FormData(f);
+                try {
+                  await api('/admin/team', { method: 'POST', body: JSON.stringify(Object.fromEntries(fd.entries())) });
+                  closeModal(); toast('Team member created'); load();
+                } catch (e) { toast(e.message, 'err'); }
+              };
+            },
+          });
+        };
+        app.querySelectorAll('[data-mtog]').forEach((inp) => (inp.onchange = async () => {
+          try {
+            await api('/admin/team/' + inp.dataset.mtog, { method: 'PATCH', body: JSON.stringify({ isActive: inp.checked }) });
+            toast(inp.checked ? 'Staff enabled' : 'Staff disabled');
+            load();
+          } catch (e) { inp.checked = !inp.checked; toast(e.message, 'err'); }
+        }));
+        app.querySelectorAll('[data-medit]').forEach((btn) => (btn.onclick = () => {
+          const m = (state.cache.team || []).find((x) => x.id === btn.dataset.medit);
+          if (!m) return;
+          const isSelf = m.email === state.admin.email;
+          openModal({
+            title: 'Edit Team Member',
+            bodyHtml:
+              '<form id="emf">' +
+                '<div class="field"><label class="label">Full Name</label><input class="input" name="name" minlength="2" value="' + esc(m.name) + '" required /></div>' +
+                '<div class="field"><label class="label">Email</label><input class="input" value="' + esc(m.email) + '" disabled /></div>' +
+                '<div class="field"><label class="label">Role</label><select class="select" name="role" ' + (isSelf ? 'disabled' : '') + '>' +
+                  ['SUPPORT', 'ADMIN', 'SUPER_ADMIN'].map((r) => '<option value="' + r + '" ' + (m.role === r ? 'selected' : '') + '>' + r + '</option>').join('') +
+                '</select>' + (isSelf ? '<div class="hint">You cannot demote your own Super Admin role.</div>' : '') + '</div>' +
+                '<div class="field"><label class="label">Reset Password (optional, 12+ chars)</label><input class="input" name="password" type="password" minlength="12" placeholder="Leave blank to keep current" /></div>' +
+              '</form>',
+            footHtml: '<button class="btn" onclick="document.getElementById(\'mclose\').click()">Cancel</button><button class="btn btn-primary" id="emSave">Save Changes</button>',
+            onMount: () => {
+              g('emSave').onclick = async () => {
+                const f = g('emf');
+                if (!f.reportValidity()) return;
+                const fd = new FormData(f);
+                const payload = { name: fd.get('name') };
+                if (!isSelf && fd.get('role')) payload.role = fd.get('role');
+                if (fd.get('password')) payload.password = fd.get('password');
+                try {
+                  await api('/admin/team/' + m.id, { method: 'PATCH', body: JSON.stringify(payload) });
+                  closeModal(); toast('Team member updated'); load();
+                } catch (e) { toast(e.message, 'err'); }
+              };
+            },
+          });
+        }));
+
         // Settings
         const sf = g('sf');
         if (sf) {
@@ -1270,6 +1376,13 @@
           } else if (state.tab === 'audit') {
             const d = await api('/admin/audit-logs');
             state.cache.audit = d.items || [];
+          } else if (state.tab === 'team') {
+            if (state.admin.role === 'SUPER_ADMIN') {
+              const d = await api('/admin/team');
+              state.cache.team = d.items || [];
+            } else {
+              state.cache.team = [];
+            }
           } else if (state.tab === 'settings') {
             const d = await api('/admin/settings');
             state.cache.settings = d.settings;
