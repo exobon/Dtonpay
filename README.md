@@ -1,82 +1,110 @@
-# Dtonpay — TON Airdrop Telegram Bot & Web Admin Dashboard
+# Dtonpay — TON Airdrop, Telegram Mini App & Admin Control Center
 
-> **Phase 1 Scope:** Application source code, PostgreSQL/Prisma schema & migration, automated tests, and documentation only. **No deployment and no real TON blockchain transactions are performed in this phase.**
+Dtonpay runs in production on **Cloudflare Workers + D1** (zero VPS, zero runtime dependencies) serving the public landing page, Telegram bot webhook, Telegram Mini App (`/app`), and Apple SaaS-style Admin Control Center (`/admin`).
 
-## Features
+## Active Production Stack
 
-- **Telegram Bot (`apps/bot`, grammY)** — `/start` with referral deep links (`ref_<code>`), main menu, task list & verification (`getChatMember` for Telegram channels, honest `SELF_ATTESTATION` for X tasks), balance & immutable ledger history, referral stats, qualified-referral leaderboard, manual withdrawal request flow, and outbox notifications.
-- **REST API (`apps/api`, Express + Zod)** — Centralized error handling, Helmet, CORS, rate limiting, HttpOnly cookie/JWT admin auth, server-side RBAC (`SUPER_ADMIN`, `ADMIN`, `SUPPORT`), constant-time bot internal secret auth, immutable BigInt nanoTON ledger, atomic withdrawal reservation/release/paid state machine, and OpenAPI 3.0.3 spec at `/api/docs.json`.
-- **Web Admin Dashboard (`apps/admin`, Next.js 15 + Tailwind CSS)** — Protected console for overview metrics, user search/suspend, task CRUD/archive, manual withdrawal approval/rejection/paid confirmation, referral leaderboard & contest approval, campaign settings, and audit logs.
-- **Shared Package (`packages/shared`)** — Exact `BigInt` nanoTON conversion (`1 TON = 1,000,000,000 nanoTON`), CRC16 TON wallet address validation, Zod schemas, constants, and honesty disclosures.
-- **Database Package (`packages/database`, Prisma + PostgreSQL)** — Normalized schema, initial SQL migration, idempotent campaign seed (zero fake users/transactions), and env-driven super admin bootstrap CLI.
+- **`apps/cloudflare-worker/` (ACTIVE — Production)**
+  - **`worker.mjs`** — Slim ES module entrypoint delegating to modular route handlers.
+  - **`src/crypto.mjs`** — `BigInt` nanoTON math (`1 TON = 1,000,000,000 nanoTON`), CRC16-XMODEM TON wallet validation, PBKDF2-SHA256 hashing, HS256 JWT (`>= 32` char secret enforced), constant-time comparisons, and Telegram WebApp `initData` HMAC-SHA256 verification.
+  - **`src/http.mjs`** — Security headers (`Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `CSP_PUBLIC` with `X-Frame-Options: DENY`, `CSP_TMA` with Telegram `frame-ancestors`), rate limiter (optional `RL_*` bindings with bounded in-memory sliding-window fallback), and response helpers.
+  - **`src/db.mjs`** — Parameterized D1 SQLite query helpers.
+  - **`src/telegram.mjs`** — Telegram Bot webhook handler, dynamic D1 task verification (`getChatMember` for Telegram channels, honest `SELF_ATTESTATION` for X/Instagram), daily check-ins, and campaign message builders.
+  - **`src/templates.mjs`** — Public landing page (`/`) and legal pages (`/privacy`, `/terms`) with active tasks rendered dynamically from D1.
+  - **`src/routes/{public,admin,tma}.mjs`** — Public stats/leaderboard/health, RBAC-protected admin API (`/api/v1/admin/*`), and anti-cheat-protected Mini App API (`/api/v1/tma/*`).
+  - **`admin.html`** — Apple SaaS Admin Control Center (stored in D1 `app_assets` as `admin_html_v3` for `/admin`).
+  - **`tma.html`** — 5-tab Telegram Mini App (`Home`, `Game`, `Tasks`, `Friends`, `Wallet`) with Tap Game, Lucky Spin, Flappy TON, and AdsGram/Monetag waterfall slots (stored in D1 `app_assets` as `tma_html_v1` for `/app`).
+  - **`worker.security.test.mjs`** — Automated security & anti-cheat test suite (`node --test`).
+- **`apps/landing/` (ACTIVE — Static Landing Assets / Reference)** — Static landing page assets (`ton-hero.jpg`, `ton-trophy.jpg`, etc.).
+
+## Legacy / Alternative Node Stack
+
+The following packages are maintained as the alternative self-hosted Node.js + PostgreSQL stack (not used by the active Cloudflare Workers production deployment):
+
+- **`apps/api/` (Legacy / Alternative)** — Express 4 + Zod REST API with OpenAPI spec at `/api/docs.json` and Vitest/Supertest tests.
+- **`apps/bot/` (Legacy / Alternative)** — Standalone grammY Telegram bot.
+- **`apps/admin/` (Legacy / Alternative)** — Next.js 15 App Router admin dashboard.
+- **`packages/shared/` (Shared)** — `BigInt` nanoTON conversion, CRC16 TON address validation, Zod schemas, constants, and honesty disclosures.
+- **`packages/database/` (Legacy / Alternative)** — Prisma + PostgreSQL schema, migration, seed script, and super admin bootstrap CLI.
 
 ## Important Honesty & Campaign Disclosures
 
-- The initial `1000 TON` campaign reward pool and `150 TON` contest pool are **configurable display values only**, not proof of on-chain deposits.
+- The initial `1000 TON` campaign reward pool and `150 TON` Top-10 Referrer Contest pool are **configurable display targets only**, not proof of on-chain deposits.
 - Payouts use **manual admin processing**. Requests are never instant and require an admin-entered external transaction reference before being marked `PAID`.
-- X (Twitter) tasks use **honest self-attestation** unless a real official verification API integration is added and configured.
+- X (Twitter) and Instagram follow tasks use **honest self-attestation** unless an official verification API integration is configured.
 - No fake users, fake balances, fake transaction hashes, or fake funding records are seeded.
 
 ## Repository Structure
 
 ```text
 apps/
-  api/          Express REST API + business services + OpenAPI spec + Supertest/Vitest tests
-  bot/          grammY Telegram bot + getChatMember verifier + notification worker
-  admin/        Next.js 15 App Router web admin dashboard
+  cloudflare-worker/   ACTIVE production Worker (modular ESM + D1 + TMA + Admin + tests)
+  landing/             Static landing page assets
+  api/                 Legacy/alt Express 4 REST API
+  bot/                 Legacy/alt grammY Telegram bot
+  admin/               Legacy/alt Next.js 15 admin dashboard
 packages/
-  shared/       BigInt nanoTON math, TON address validator, Zod schemas, constants
-  database/     Prisma schema, SQL migration, seed script, admin bootstrap CLI
-docs/
-  architecture.md
-  setup.md
-  bot-configuration.md
-  admin-guide.md
-  security.md
-  deployment-plan.md
-  api.md
-.env.example
-docker-compose.yml
+  shared/              BigInt nanoTON math, TON address validator, Zod schemas
+  database/            Legacy/alt Prisma + PostgreSQL schema & seed
+docs/                  Architecture, setup, bot config, admin guide, security & deployment docs
 ```
 
-## Quick Local Start
-
-Prerequisites: Node.js `>= 20`, `pnpm`, PostgreSQL 16 (or Docker).
+## Cloudflare Worker Local Dev & Deploy
 
 ```bash
-# 1. Install dependencies
-pnpm install
+cd apps/cloudflare-worker
 
-# 2. Configure environment
-cp .env.example .env
-# Edit .env with your DATABASE_URL, JWT_SECRET, INTERNAL_API_SECRET, TELEGRAM_BOT_TOKEN, etc.
+# Local development (uses local D1 emulator)
+npx wrangler dev
 
-# 3. Start local PostgreSQL (optional helper)
-docker compose up -d postgres
+# Dry-run bundle verification
+npx wrangler deploy --dry-run
 
-# 4. Generate Prisma client, apply migrations, and seed initial config/tasks
-pnpm db:generate
-pnpm db:migrate:deploy
-pnpm db:seed
+# Production deploy (requires authenticated wrangler session)
+npx wrangler deploy
 
-# 5. Bootstrap initial SUPER_ADMIN from env vars
-pnpm db:bootstrap-admin
-
-# 6. Build shared packages and run apps (in separate terminals)
-pnpm build:packages
-pnpm dev:api      # http://localhost:4000 (OpenAPI: /api/docs.json)
-pnpm dev:bot      # Long-polling mode by default
-pnpm dev:admin    # http://localhost:3000
+# Environment-specific deploy (see [env.dev] / [env.prod] comments in wrangler.toml)
+npx wrangler deploy --env dev
+npx wrangler deploy --env prod
 ```
 
-## Quality Checks
+### Required Worker Secrets
+
+Set via `npx wrangler secret put <NAME>` or the Cloudflare Dashboard (never commit real values):
+
+- `JWT_SECRET` — random string (`>= 32` chars enforced; 64-char hex recommended)
+- `INTERNAL_API_SECRET` — random 64-char hex string
+- `TELEGRAM_BOT_TOKEN` — bot token from `@BotFather`
+- `TELEGRAM_WEBHOOK_SECRET` — random secret token for verifying `X-Telegram-Bot-Api-Secret-Token`
+- `HEALTH_TOKEN` — optional bearer token for detailed `GET /health` diagnostics
+
+Optional public vars: `TELEGRAM_BOT_USERNAME`, `SUPPORT_LINK`, `ADSGRAM_BLOCK_ID`, `MONETAG_ZONE_ID`, `MONETAG_SDK_URL`.
+Optional Rate Limiting bindings: `RL_AUTH`, `RL_WITHDRAW`, `RL_GAME` (Worker falls back to a bounded in-memory sliding window if unset).
+
+## Verification & Quality Checks
 
 ```bash
-pnpm db:validate
+# Cloudflare Worker syntax & security tests
+node --test apps/cloudflare-worker/worker.security.test.mjs
+
+# Monorepo checks
 pnpm typecheck
-pnpm lint
 pnpm test
-pnpm build
+pnpm lint
 ```
 
-See [docs/setup.md](docs/setup.md), [docs/security.md](docs/security.md), and [docs/deployment-plan.md](docs/deployment-plan.md) for full guidance.
+## Legacy Node/PostgreSQL Quick Start
+
+```bash
+pnpm install
+cp .env.example .env
+docker compose up -d postgres
+pnpm db:generate && pnpm db:migrate:deploy && pnpm db:seed
+pnpm db:bootstrap-admin
+pnpm build:packages
+pnpm dev:api   # http://localhost:4000
+pnpm dev:bot   # Long-polling mode
+pnpm dev:admin # http://localhost:3000
+```
+
+See [docs/setup.md](docs/setup.md), [docs/security.md](docs/security.md), and [docs/deployment-plan.md](docs/deployment-plan.md) for additional documentation.
