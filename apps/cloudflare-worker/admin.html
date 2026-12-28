@@ -814,7 +814,7 @@
         const rows = items.length
           ? items.map((u) =>
               '<tr>' +
-                '<td><strong>' + esc(u.username ? '@' + u.username : (u.firstName || 'User')) + '</strong><div class="hint mono">' + esc(u.referralCode) + '</div></td>' +
+                '<td><strong>' + esc(u.username ? '@' + u.username : (u.firstName || 'User')) + '</strong><div class="hint mono">' + esc(u.referralCode) + '</div>' + (u.socialHandles?.length ? '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">' + u.socialHandles.map((h) => '<span class="pill pill-gray" style="font-size:10.5px;padding:1px 7px">' + esc(h) + '</span>').join('') + '</div>' : '') + '</td>' +
                 '<td class="mono">' + esc(u.telegramId) + ' <button class="btn btn-ghost btn-sm" data-copy="' + esc(u.telegramId) + '" title="Copy ID">' + I.copy + '</button></td>' +
                 '<td class="num"><strong>' + esc(u.balance.availableTon) + ' TON</strong><div class="hint">Ref: ' + esc(u.balance.referralRewardsTon) + ' TON</div></td>' +
                 '<td>' + pill(u.status) + '</td>' +
@@ -893,7 +893,7 @@
               }
               return (
                 '<tr>' +
-                  '<td><strong>' + esc(w.user.username ? '@' + w.user.username : (w.user.firstName || w.user.telegramId)) + '</strong>' + (w.flaggedReason ? '<div style="margin-top:4px"><span class="pill pill-red">Flagged</span></div>' : '') + '</td>' +
+                  '<td><strong>' + esc(w.user.username ? '@' + w.user.username : (w.user.firstName || w.user.telegramId)) + '</strong>' + (w.flaggedReason ? '<div style="margin-top:4px"><span class="pill pill-red">Flagged</span></div>' : '') + (w.socialHandles?.length ? '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">' + w.socialHandles.map((h) => '<span class="pill pill-amber" style="font-size:10.5px;padding:1px 7px">' + esc(h) + '</span>').join('') + '</div>' : '') + '</td>' +
                   '<td class="num"><strong>' + esc(w.amountTon) + ' TON</strong></td>' +
                   '<td class="mono">' + esc(shortAddr(w.walletAddress)) + ' <button class="btn btn-ghost btn-sm" data-copy="' + esc(w.walletAddress) + '" title="Copy Wallet">' + I.copy + '</button></td>' +
                   '<td>' + pill(w.status) + '</td>' +

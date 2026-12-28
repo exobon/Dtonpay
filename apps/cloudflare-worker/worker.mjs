@@ -570,6 +570,7 @@ async function handleTelegramUpdate(update, env) {
 
     if (text.startsWith('/start')) {
       await db.prepare('DELETE FROM withdraw_sessions WHERE telegram_id = ?').bind(tgId).run();
+      await db.prepare('DELETE FROM task_verify_sessions WHERE telegram_id = ?').bind(tgId).run();
       const parts = text.split(/\s+/);
       const refCode = parts[1]?.toLowerCase().startsWith('ref_') ? parts[1].slice(4) : null;
       const reg = await registerUser(db, {
@@ -637,6 +638,65 @@ async function handleTelegramUpdate(update, env) {
         reply_markup: {
           inline_keyboard: [[{ text: 'Done ✅ Check Now', callback_data: 'start:check' }]],
         },
+      });
+      return;
+    }
+
+    const tSess = await db
+      .prepare('SELECT * FROM task_verify_sessions WHERE telegram_id = ?')
+      .bind(tgId)
+      .first();
+    if (tSess) {
+      const handle = text.replace(/^@/, '').trim();
+      if (!/^[A-Za-z0-9._]{2,30}$/.test(handle)) {
+        await tgCall(token, 'sendMessage', {
+          chat_id: chatId,
+          text: `Please send a valid ${tSess.platform} username (e.g. @yourname — letters, numbers, dots, underscores only).`,
+        });
+        return;
+      }
+      await db.prepare('DELETE FROM task_verify_sessions WHERE telegram_id = ?').bind(tgId).run();
+      const user = await db.prepare('SELECT * FROM users WHERE telegram_id = ?').bind(tgId).first();
+      const t = await db.prepare('SELECT * FROM tasks WHERE id = ? AND is_active = 1 AND is_archived = 0').bind(tSess.task_id).first();
+      if (!user || !t) {
+        await tgCall(token, 'sendMessage', { chat_id: chatId, text: 'Task is no longer available.', reply_markup: mainMenuKb() });
+        return;
+      }
+      const already = await db.prepare('SELECT id FROM task_completions WHERE user_id = ? AND task_id = ?').bind(user.id, t.id).first();
+      if (!already) {
+        const evidence = `SELF_ATTESTED_HANDLE:${tSess.platform}:@${handle}`;
+        await db
+          .prepare('INSERT INTO task_completions (id, user_id, task_id, verification_method, status, evidence, reward_nano_snapshot, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+          .bind(crypto.randomUUID(), user.id, t.id, t.verification_method, 'COMPLETED', evidence, t.reward_nano, nowIso())
+          .run();
+        if (BigInt(t.reward_nano) > 0n) {
+          await creditLedgerOnce(db, {
+            userId: user.id,
+            type: 'TASK_REWARD',
+            amountNano: BigInt(t.reward_nano),
+            idempotencyKey: `task:${user.id}:${t.id}`,
+            description: `Task: ${t.title}`,
+            refType: 'TASK',
+            refId: t.id,
+          });
+        }
+      }
+      const settings = await getSettings(db);
+      const qual = await tryQualifyReferral(db, user.id, settings);
+      if (qual && qual.referrerTelegramId) {
+        await tgCall(token, 'sendMessage', {
+          chat_id: qual.referrerTelegramId,
+          text: `🎉 Your referral just completed a task! +${qual.amountTon} TON credited.`,
+        }).catch(() => {});
+      }
+      await tgCall(token, 'sendMessage', {
+        chat_id: chatId,
+        text: [
+          `✅ <b>${escapeHtml(t.title)}</b> submitted!`,
+          `Saved handle: <code>@${escapeHtml(handle)}</code> <i>(self-attested — admin may verify before payout)</i>`,
+        ].join('\n'),
+        parse_mode: 'HTML',
+        reply_markup: mainMenuKb(),
       });
       return;
     }
@@ -871,6 +931,7 @@ async function handleTelegramUpdate(update, env) {
 
     if (data === 'menu:main') {
       await db.prepare('DELETE FROM withdraw_sessions WHERE telegram_id = ?').bind(tgId).run();
+      await db.prepare('DELETE FROM task_verify_sessions WHERE telegram_id = ?').bind(tgId).run();
       await tgCall(token, 'sendMessage', {
         chat_id: chatId,
         text: 'Choose an option below:',
@@ -1078,6 +1139,26 @@ async function handleTelegramUpdate(update, env) {
         return;
       }
       let evidence = 'SELF_ATTESTED_BY_USER (not automatically verified via official X API)';
+      if (task.verification_method === 'SELF_ATTESTATION') {
+        const platform = task.type === 'INSTAGRAM_FOLLOW' ? 'Instagram' : task.type === 'X_FOLLOW' ? 'X' : 'Social';
+        await db
+          .prepare('INSERT OR REPLACE INTO task_verify_sessions (telegram_id, task_id, platform, created_at) VALUES (?, ?, ?, ?)')
+          .bind(tgId, task.id, platform, nowIso())
+          .run();
+        await tgCall(token, 'sendMessage', {
+          chat_id: chatId,
+          text: [
+            `📝 <b>${escapeHtml(task.title)}</b>`,
+            task.target_url ? `Link: ${escapeHtml(task.target_url)}` : '',
+            '',
+            `After following, reply with your <b>${platform} username</b> (e.g. <code>@yourname</code>).`,
+            '<i>Self-attested: Admin may check this handle before approving withdrawals.</i>',
+          ].filter(Boolean).join('\n'),
+          parse_mode: 'HTML',
+          reply_markup: { inline_keyboard: [[{ text: 'Cancel', callback_data: 'menu:main' }]] },
+        });
+        return;
+      }
       if (task.verification_method === 'TELEGRAM_GET_CHAT_MEMBER') {
         const check = await tgCall(token, 'getChatMember', {
           chat_id: task.telegram_chat_id,
@@ -4056,7 +4137,7 @@ function renderAdminHtml() {
         const rows = items.length
           ? items.map((u) =>
               '<tr>' +
-                '<td><strong>' + esc(u.username ? '@' + u.username : (u.firstName || 'User')) + '</strong><div class="hint mono">' + esc(u.referralCode) + '</div></td>' +
+                '<td><strong>' + esc(u.username ? '@' + u.username : (u.firstName || 'User')) + '</strong><div class="hint mono">' + esc(u.referralCode) + '</div>' + (u.socialHandles?.length ? '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">' + u.socialHandles.map((h) => '<span class="pill pill-gray" style="font-size:10.5px;padding:1px 7px">' + esc(h) + '</span>').join('') + '</div>' : '') + '</td>' +
                 '<td class="mono">' + esc(u.telegramId) + ' <button class="btn btn-ghost btn-sm" data-copy="' + esc(u.telegramId) + '" title="Copy ID">' + I.copy + '</button></td>' +
                 '<td class="num"><strong>' + esc(u.balance.availableTon) + ' TON</strong><div class="hint">Ref: ' + esc(u.balance.referralRewardsTon) + ' TON</div></td>' +
                 '<td>' + pill(u.status) + '</td>' +
@@ -4135,7 +4216,7 @@ function renderAdminHtml() {
               }
               return (
                 '<tr>' +
-                  '<td><strong>' + esc(w.user.username ? '@' + w.user.username : (w.user.firstName || w.user.telegramId)) + '</strong>' + (w.flaggedReason ? '<div style="margin-top:4px"><span class="pill pill-red">Flagged</span></div>' : '') + '</td>' +
+                  '<td><strong>' + esc(w.user.username ? '@' + w.user.username : (w.user.firstName || w.user.telegramId)) + '</strong>' + (w.flaggedReason ? '<div style="margin-top:4px"><span class="pill pill-red">Flagged</span></div>' : '') + (w.socialHandles?.length ? '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px">' + w.socialHandles.map((h) => '<span class="pill pill-amber" style="font-size:10.5px;padding:1px 7px">' + esc(h) + '</span>').join('') + '</div>' : '') + '</td>' +
                   '<td class="num"><strong>' + esc(w.amountTon) + ' TON</strong></td>' +
                   '<td class="mono">' + esc(shortAddr(w.walletAddress)) + ' <button class="btn btn-ghost btn-sm" data-copy="' + esc(w.walletAddress) + '" title="Copy Wallet">' + I.copy + '</button></td>' +
                   '<td>' + pill(w.status) + '</td>' +
@@ -4919,6 +5000,16 @@ export default {
 
         if (method === 'GET' && path === '/api/v1/admin/users') {
           const { results } = await db.prepare('SELECT * FROM users ORDER BY created_at DESC LIMIT 100').all();
+          const { results: shRows } = await db
+            .prepare("SELECT user_id, evidence FROM task_completions WHERE evidence LIKE 'SELF_ATTESTED_HANDLE:%'")
+            .all();
+          const shMap = {};
+          for (const r of shRows || []) {
+            const parts = String(r.evidence || '').split(':');
+            if (parts.length >= 3) {
+              (shMap[r.user_id] = shMap[r.user_id] || []).push(`${parts[1]}: ${parts.slice(2).join(':')}`);
+            }
+          }
           const items = await Promise.all(
             (results || []).map(async (u) => ({
               id: u.id,
@@ -4928,6 +5019,7 @@ export default {
               referralCode: u.referral_code,
               status: u.status,
               createdAt: u.created_at,
+              socialHandles: shMap[u.id] || [],
               balance: await getUserBalance(db, u.id),
             })),
           );
@@ -5004,6 +5096,16 @@ export default {
                ORDER BY w.created_at DESC LIMIT 100`,
             )
             .all();
+          const { results: shRows } = await db
+            .prepare("SELECT user_id, evidence FROM task_completions WHERE evidence LIKE 'SELF_ATTESTED_HANDLE:%'")
+            .all();
+          const shMap = {};
+          for (const r of shRows || []) {
+            const parts = String(r.evidence || '').split(':');
+            if (parts.length >= 3) {
+              (shMap[r.user_id] = shMap[r.user_id] || []).push(`${parts[1]}: ${parts.slice(2).join(':')}`);
+            }
+          }
           return ok({
             items: (results || []).map((w) => ({
               id: w.id,
@@ -5014,6 +5116,7 @@ export default {
               txReference: w.tx_reference,
               flaggedReason: w.flagged_reason,
               createdAt: w.created_at,
+              socialHandles: shMap[w.user_id] || [],
               user: { username: w.username, firstName: w.first_name, telegramId: w.telegram_id },
             })),
           });
