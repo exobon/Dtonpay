@@ -135,7 +135,7 @@ function mountFlappy(){
   const cv=document.getElementById('flappyCanvas'),ov=document.getElementById('flOv'),ovT=document.getElementById('flOvT'),ovS=document.getElementById('flOvS'),live=document.getElementById('flLive'),sBtn=document.getElementById('flStartBtn');
   if(!cv||!sBtn)return;
   const ctx=cv.getContext('2d'),W=320,H=380,GROUND=44,GAP=126,PIPE_W=48,GRAV=0.42,JUMP=-6.9,SPD=2.35;
-  let bird={x:76,y:170,vy:0,rot:0,wing:0},pipes=[],clouds=[{x:40,y:58,s:1},{x:200,y:92,s:0.8},{x:290,y:44,s:1.1}],trail=[],sparks=[],score=0,frames=0,groundX=0,adProv=null,lastT=0;
+  let bird={x:76,y:170,vy:0,rot:0,wing:0},pipes=[],clouds=[{x:40,y:58,s:1},{x:200,y:92,s:0.8},{x:290,y:44,s:1.1}],trail=[],sparks=[],score=0,frames=0,groundX=0,adProv=null,runId=null,lastT=0;
   function draw(){
     const sky=ctx.createLinearGradient(0,0,0,H-GROUND);if(score>=15){sky.addColorStop(0,'#6366f1');sky.addColorStop(0.55,'#f472b6');sky.addColorStop(1,'#fde68a');}else if(score>=7){sky.addColorStop(0,'#0284c7');sky.addColorStop(0.6,'#38bdf8');sky.addColorStop(1,'#fef08a');}else{sky.addColorStop(0,'#0ea5e9');sky.addColorStop(0.65,'#bae6fd');sky.addColorStop(1,'#e0f2fe');}
     ctx.fillStyle=sky;ctx.fillRect(0,0,W,H-GROUND);
@@ -168,7 +168,7 @@ function mountFlappy(){
     stopFlappy();SFX.crash();hap('heavy');
     if(ov)ov.classList.remove('hide');if(ovT)ovT.textContent='Game Over — '+score;if(ovS)ovS.textContent='Saving score…';if(sBtn)sBtn.disabled=true;
     try{
-      const r=await api('/tma/game/flappy-finish',{method:'POST',body:JSON.stringify({score,provider:adProv||undefined})});
+      const r=await api('/tma/game/flappy-finish',{method:'POST',body:JSON.stringify({score,runId,provider:adProv||undefined})});
       if(S.me?.game)S.me.game.points=r.points;
       S.me.flappy={playsToday:r.playsToday,maxFreePerDay:r.maxFreePerDay,maxTotalPerDay:r.maxTotalPerDay,pointsToday:r.pointsToday,maxPtsPerDay:r.maxPtsPerDay,bestScore:r.bestScore};
       if(r.isNewBest){SFX.win(true);const rc=cv.getBoundingClientRect();confetti(rc.left+rc.width/2,rc.top+rc.height/2);}else if(r.rewardPts>0){SFX.coin();}
@@ -213,7 +213,7 @@ function mountFlappy(){
       adProv=await pickAdProvider().catch(()=>null);
       if(!adProv){sBtn.disabled=false;sBtn.textContent='Watch Ad → Play';return toast('No ad available','err');}
     }
-    bird={x:76,y:170,vy:JUMP*0.7,rot:0,wing:0};pipes=[];trail=[];sparks=[];score=0;frames=0;lastT=0;
+    sBtn.disabled=true;try{const sr=await api('/tma/game/flappy-start',{method:'POST'});runId=sr.runId;}catch(e){sBtn.disabled=false;return toast(e.message,'err');}bird={x:76,y:170,vy:JUMP*0.7,rot:0,wing:0};pipes=[];trail=[];sparks=[];score=0;frames=0;lastT=0;
     if(live)live.textContent='0';if(ov)ov.classList.add('hide');
     FL_RUN=true;SFX.flap();FL_RAF=requestAnimationFrame(step);
   };
