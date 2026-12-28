@@ -1,9 +1,9 @@
-// Dtonpay — All-in-one Cloudflare Worker (Landing + Admin Dashboard + REST API + D1 + Telegram Webhook)
+// Dtonpay — All-in-one Cloudflare Worker (Landing + Legal Pages + Admin Console + REST API + D1 + Telegram Webhook)
 // Zero external runtime dependencies — uses native Web Crypto, Fetch, and Cloudflare D1 bindings.
 
 const NANO_PER_TON = 1_000_000_000n;
 const ROLE_RANK = { SUPPORT: 1, ADMIN: 2, SUPER_ADMIN: 3 };
-const WD_TRANSITIONS = {
+const WD_TRANS = {
   PENDING: ['APPROVED', 'REJECTED'],
   APPROVED: ['PAID', 'REJECTED'],
   REJECTED: [],
@@ -66,7 +66,7 @@ function validateTonAddress(addr) {
     }
     const expected = crc16Xmodem(bytes.slice(0, 34));
     const actual = ((bytes[34] << 8) | bytes[35]) & 0xffff;
-    if (expected !== actual) return { valid: false, reason: 'TON address CRC16 checksum failed.' };
+    if (expected !== actual) return { valid: false, reason: 'TON address checksum failed.' };
     return { valid: true, normalized: urlSafe };
   } catch {
     return { valid: false, reason: 'Could not decode TON address.' };
@@ -108,7 +108,13 @@ async function signJwt(payload, secret, ttlSec = 43200) {
   const enc = new TextEncoder();
   const header = b64urlEncode(enc.encode(JSON.stringify({ alg: 'HS256', typ: 'JWT' })));
   const body = b64urlEncode(
-    enc.encode(JSON.stringify({ ...payload, iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + ttlSec })),
+    enc.encode(
+      JSON.stringify({
+        ...payload,
+        iat: Math.floor(Date.now() / 1000),
+        exp: Math.floor(Date.now() / 1000) + ttlSec,
+      }),
+    ),
   );
   const sig = await hmacSign(`${header}.${body}`, secret);
   return `${header}.${body}.${sig}`;
@@ -133,8 +139,14 @@ async function hashPassword(password, saltHex) {
   const salt = saltHex
     ? Uint8Array.from(saltHex.match(/.{1,2}/g).map((h) => parseInt(h, 16)))
     : crypto.getRandomValues(new Uint8Array(16));
-  const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' }, key, 256);
+  const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, [
+    'deriveBits',
+  ]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-256' },
+    key,
+    256,
+  );
   const toHex = (u8) => [...u8].map((b) => b.toString(16).padStart(2, '0')).join('');
   return `pbkdf2$${toHex(salt)}$${toHex(new Uint8Array(bits))}`;
 }
@@ -147,6 +159,34 @@ async function verifyPassword(password, stored) {
 }
 
 // ---------- Helpers ----------
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function getBotConfig(env) {
+  const rawUser = String(env.TELEGRAM_BOT_USERNAME || '').trim().replace(/^@/, '');
+  const validBotUser = /^[A-Za-z0-9_]{5,32}$/.test(rawUser) && rawUser !== 'your_bot_username';
+  const botUsername = validBotUser ? rawUser : '';
+  const botUrl = validBotUser ? `https://t.me/${botUsername}` : '#bot-setup';
+
+  const rawSupport = String(env.SUPPORT_LINK || '').trim();
+  const validSupport = /^https:\/\/(t\.me|telegram\.me)\/[A-Za-z0-9_+/\-]{3,}$/i.test(rawSupport);
+  const supportUrl = validSupport ? rawSupport : botUrl !== '#bot-setup' ? botUrl : '#faq';
+
+  return {
+    botUsername,
+    botUrl,
+    botConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && validBotUser),
+    supportUrl,
+    supportConfigured: validSupport,
+  };
+}
+
 function jsonRes(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
     status,
@@ -177,8 +217,7 @@ function parseCookies(req) {
   return map;
 }
 function getJwtSecret(env) {
-  if (env.JWT_SECRET && env.JWT_SECRET.length >= 16) return env.JWT_SECRET;
-  return null;
+  return env.JWT_SECRET && env.JWT_SECRET.length >= 16 ? env.JWT_SECRET : null;
 }
 
 async function getAdminFromRequest(req, env) {
@@ -189,8 +228,18 @@ async function getAdminFromRequest(req, env) {
   if (!token) token = parseCookies(req).dtonpay_admin_session || null;
   if (!token) return null;
   const payload = await verifyJwt(token, secret);
-  if (!payload?.sub || !payload?.role) return null;
-  return payload;
+  return payload?.sub && payload?.role ? payload : null;
+}
+
+async function isHealthAuthorized(req, env) {
+  const auth = req.headers.get('Authorization') || '';
+  if (auth.startsWith('Bearer ') && env.HEALTH_TOKEN && env.HEALTH_TOKEN.length >= 16) {
+    if (timingSafeEqualStr(auth.slice(7).trim(), env.HEALTH_TOKEN)) {
+      return true;
+    }
+  }
+  const admin = await getAdminFromRequest(req, env);
+  return Boolean(admin);
 }
 
 async function recordAudit(db, adminId, action, entityType, entityId, details, ip) {
@@ -198,14 +247,26 @@ async function recordAudit(db, adminId, action, entityType, entityId, details, i
     .prepare(
       'INSERT INTO admin_audit_logs (id, admin_id, action, entity_type, entity_id, details_json, ip_address, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     )
-    .bind(crypto.randomUUID(), adminId, action, entityType, entityId || null, JSON.stringify(details || {}), ip || null, nowIso())
+    .bind(
+      crypto.randomUUID(),
+      adminId,
+      action,
+      entityType,
+      entityId || null,
+      JSON.stringify(details || {}),
+      ip || null,
+      nowIso(),
+    )
     .run();
 }
 
 async function getSettings(db) {
   let s = await db.prepare('SELECT * FROM campaign_settings WHERE id = 1').first();
   if (!s) {
-    await db.prepare('INSERT OR IGNORE INTO campaign_settings (id, updated_at) VALUES (1, ?)').bind(nowIso()).run();
+    await db
+      .prepare('INSERT OR IGNORE INTO campaign_settings (id, updated_at) VALUES (1, ?)')
+      .bind(nowIso())
+      .run();
     s = await db.prepare('SELECT * FROM campaign_settings WHERE id = 1').first();
   }
   return s;
@@ -253,7 +314,9 @@ async function getUserBalance(db, userId) {
     if (r.type === 'REFERRAL_REWARD' && amt > 0n) referral += amt;
   }
   const pendingRow = await db
-    .prepare("SELECT COALESCE(SUM(amount_nano), 0) AS total FROM withdrawals WHERE user_id = ? AND status IN ('PENDING','APPROVED')")
+    .prepare(
+      "SELECT COALESCE(SUM(amount_nano), 0) AS total FROM withdrawals WHERE user_id = ? AND status IN ('PENDING','APPROVED')",
+    )
     .bind(userId)
     .first();
   const pending = BigInt(pendingRow?.total ?? 0);
@@ -269,18 +332,34 @@ async function getUserBalance(db, userId) {
   };
 }
 
-async function creditLedgerOnce(db, { userId, type, amountNano, idempotencyKey, description, refType, refId }) {
+async function creditLedgerOnce(
+  db,
+  { userId, type, amountNano, idempotencyKey, description, refType, refId },
+) {
   const res = await db
     .prepare(
       'INSERT OR IGNORE INTO reward_ledger_entries (id, user_id, type, amount_nano, idempotency_key, description, reference_type, reference_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     )
-    .bind(crypto.randomUUID(), userId, type, Number(amountNano), idempotencyKey, description, refType || null, refId || null, nowIso())
+    .bind(
+      crypto.randomUUID(),
+      userId,
+      type,
+      Number(amountNano),
+      idempotencyKey,
+      description,
+      refType || null,
+      refId || null,
+      nowIso(),
+    )
     .run();
   return (res.meta?.changes ?? 0) > 0;
 }
 
 function genRefCode(tgId) {
-  const rnd = [...crypto.getRandomValues(new Uint8Array(3))].map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+  const rnd = [...crypto.getRandomValues(new Uint8Array(3))]
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase();
   return `TON${BigInt(tgId).toString(36).toUpperCase().slice(-4)}${rnd}`;
 }
 
@@ -299,7 +378,6 @@ async function getLeaderboard(db, limit = 10) {
     .all();
   return (results || []).map((row, idx) => ({
     rank: idx + 1,
-    userId: row.id,
     displayName: row.username ? `@${row.username}` : row.first_name || `User #${idx + 1}`,
     qualifiedReferrals: Number(row.qualified_referrals),
   }));
@@ -319,7 +397,10 @@ async function registerUser(db, input) {
   if (!user) {
     let referrerId = null;
     if (rawRef) {
-      const refUser = await db.prepare('SELECT * FROM users WHERE referral_code = ?').bind(rawRef).first();
+      const refUser = await db
+        .prepare('SELECT * FROM users WHERE referral_code = ?')
+        .bind(rawRef)
+        .first();
       if (!refUser) referralNote = 'Referral code not found.';
       else if (refUser.telegram_id === tgId) referralNote = 'Self-referrals are not allowed.';
       else if (refUser.status !== 'ACTIVE') referralNote = 'Referrer account is inactive.';
@@ -331,7 +412,20 @@ async function registerUser(db, input) {
       .prepare(
         'INSERT INTO users (id, telegram_id, username, first_name, last_name, language_code, referral_code, referred_by_id, status, last_active_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       )
-      .bind(id, tgId, input.username || null, input.firstName || null, input.lastName || null, input.languageCode || null, refCode, referrerId, 'ACTIVE', ts, ts, ts)
+      .bind(
+        id,
+        tgId,
+        input.username || null,
+        input.firstName || null,
+        input.lastName || null,
+        input.languageCode || null,
+        refCode,
+        referrerId,
+        'ACTIVE',
+        ts,
+        ts,
+        ts,
+      )
       .run();
     user = await db.prepare('SELECT * FROM users WHERE id = ?').bind(id).first();
 
@@ -351,13 +445,19 @@ async function registerUser(db, input) {
           : 'You are already registered; referral attribution cannot be changed.';
     }
     await db
-      .prepare('UPDATE users SET username = COALESCE(?, username), first_name = COALESCE(?, first_name), last_active_at = ?, updated_at = ? WHERE id = ?')
+      .prepare(
+        'UPDATE users SET username = COALESCE(?, username), first_name = COALESCE(?, first_name), last_active_at = ?, updated_at = ? WHERE id = ?',
+      )
       .bind(input.username || null, input.firstName || null, ts, ts, user.id)
       .run();
   }
 
   let welcomeCredited = false;
-  if (user.status === 'ACTIVE' && !user.welcome_rewarded_at && BigInt(settings.welcome_reward_nano) > 0n) {
+  if (
+    user.status === 'ACTIVE' &&
+    !user.welcome_rewarded_at &&
+    BigInt(settings.welcome_reward_nano) > 0n
+  ) {
     welcomeCredited = await creditLedgerOnce(db, {
       userId: user.id,
       type: 'WELCOME_REWARD',
@@ -368,16 +468,29 @@ async function registerUser(db, input) {
       refId: user.id,
     });
     if (welcomeCredited) {
-      await db.prepare('UPDATE users SET welcome_rewarded_at = ?, updated_at = ? WHERE id = ?').bind(ts, ts, user.id).run();
+      await db
+        .prepare('UPDATE users SET welcome_rewarded_at = ?, updated_at = ? WHERE id = ?')
+        .bind(ts, ts, user.id)
+        .run();
     }
   }
 
   const balance = await getUserBalance(db, user.id);
-  return { isNewUser, user, welcomeCredited, referralNote, balance, settings: formatSettings(settings) };
+  return {
+    isNewUser,
+    user,
+    welcomeCredited,
+    referralNote,
+    balance,
+    settings: formatSettings(settings),
+  };
 }
 
 async function tryQualifyReferral(db, referredUserId, settings) {
-  const ref = await db.prepare("SELECT * FROM referrals WHERE referred_id = ? AND status = 'PENDING'").bind(referredUserId).first();
+  const ref = await db
+    .prepare("SELECT * FROM referrals WHERE referred_id = ? AND status = 'PENDING'")
+    .bind(referredUserId)
+    .first();
   if (!ref) return false;
   const referrer = await db.prepare('SELECT * FROM users WHERE id = ?').bind(ref.referrer_id).first();
   if (!referrer || referrer.status !== 'ACTIVE') return false;
@@ -403,7 +516,9 @@ async function tryQualifyReferral(db, referredUserId, settings) {
   if (credited) {
     const ts = nowIso();
     await db
-      .prepare("UPDATE referrals SET status = 'QUALIFIED', reward_nano_snapshot = ?, qualified_at = ?, updated_at = ? WHERE id = ?")
+      .prepare(
+        "UPDATE referrals SET status = 'QUALIFIED', reward_nano_snapshot = ?, qualified_at = ?, updated_at = ? WHERE id = ?",
+      )
       .bind(Number(amt), ts, ts, ref.id)
       .run();
     return { qualified: true, referrerTelegramId: referrer.telegram_id, amountTon: nanoToTon(amt) };
@@ -443,6 +558,7 @@ function mainMenuKb() {
 async function handleTelegramUpdate(update, env) {
   const token = env.TELEGRAM_BOT_TOKEN;
   const db = env.DB;
+  const botCfg = getBotConfig(env);
 
   if (update.message?.text) {
     const msg = update.message;
@@ -463,12 +579,9 @@ async function handleTelegramUpdate(update, env) {
         languageCode: from.language_code,
         referralCode: refCode,
       });
-      const lines = [
-        `Welcome to ${reg.settings.campaignName}!`,
-        '',
-        reg.settings.welcomeMessage,
-      ];
-      if (reg.welcomeCredited) lines.push('', `Welcome reward credited: ${reg.settings.welcomeRewardTon} TON`);
+      const lines = [`Welcome to ${reg.settings.campaignName}!`, '', reg.settings.welcomeMessage];
+      if (reg.welcomeCredited)
+        lines.push('', `Welcome reward credited: ${reg.settings.welcomeRewardTon} TON`);
       if (reg.referralNote) lines.push('', `Note: ${reg.referralNote}`);
       lines.push(
         '',
@@ -476,23 +589,34 @@ async function handleTelegramUpdate(update, env) {
         `Displayed campaign pool: ${reg.settings.displayRewardPoolTon} TON (${reg.settings.isPoolFundingVerified ? 'verified by admin' : 'display target only — not proof of on-chain funding'})`,
         'Payout method: Manual admin processing (not instant).',
       );
-      await tgCall(token, 'sendMessage', { chat_id: chatId, text: lines.join('\n'), reply_markup: mainMenuKb() });
+      await tgCall(token, 'sendMessage', {
+        chat_id: chatId,
+        text: lines.join('\n'),
+        reply_markup: mainMenuKb(),
+      });
       return;
     }
 
-    // Conversational withdrawal flow stored in D1
-    const sess = await db.prepare('SELECT * FROM withdraw_sessions WHERE telegram_id = ?').bind(tgId).first();
+    const sess = await db
+      .prepare('SELECT * FROM withdraw_sessions WHERE telegram_id = ?')
+      .bind(tgId)
+      .first();
     if (sess) {
       if (sess.stage === 'AWAITING_AMOUNT') {
         try {
           const nano = tonToNano(text);
           if (nano <= 0n) throw new Error('Amount must be greater than 0.');
         } catch (e) {
-          await tgCall(token, 'sendMessage', { chat_id: chatId, text: `Invalid amount: ${e.message}` });
+          await tgCall(token, 'sendMessage', {
+            chat_id: chatId,
+            text: `Invalid amount: ${e.message}`,
+          });
           return;
         }
         await db
-          .prepare('UPDATE withdraw_sessions SET stage = ?, amount_ton = ?, updated_at = ? WHERE telegram_id = ?')
+          .prepare(
+            'UPDATE withdraw_sessions SET stage = ?, amount_ton = ?, updated_at = ? WHERE telegram_id = ?',
+          )
           .bind('AWAITING_WALLET', text, nowIso(), tgId)
           .run();
         await tgCall(token, 'sendMessage', {
@@ -504,13 +628,19 @@ async function handleTelegramUpdate(update, env) {
       if (sess.stage === 'AWAITING_WALLET') {
         const v = validateTonAddress(text);
         if (!v.valid) {
-          await tgCall(token, 'sendMessage', { chat_id: chatId, text: `Invalid TON address: ${v.reason}` });
+          await tgCall(token, 'sendMessage', {
+            chat_id: chatId,
+            text: `Invalid TON address: ${v.reason}`,
+          });
           return;
         }
         await db.prepare('DELETE FROM withdraw_sessions WHERE telegram_id = ?').bind(tgId).run();
         const user = await db.prepare('SELECT * FROM users WHERE telegram_id = ?').bind(tgId).first();
         if (!user || user.status !== 'ACTIVE') {
-          await tgCall(token, 'sendMessage', { chat_id: chatId, text: 'Account not active. Send /start first.' });
+          await tgCall(token, 'sendMessage', {
+            chat_id: chatId,
+            text: 'Account not active. Send /start first.',
+          });
           return;
         }
         const settings = await getSettings(db);
@@ -596,17 +726,26 @@ async function handleTelegramUpdate(update, env) {
 
     const user = await db.prepare('SELECT * FROM users WHERE telegram_id = ?').bind(tgId).first();
     if (!user) {
-      await tgCall(token, 'sendMessage', { chat_id: chatId, text: 'Please send /start first to register.' });
+      await tgCall(token, 'sendMessage', {
+        chat_id: chatId,
+        text: 'Please send /start first to register.',
+      });
       return;
     }
 
     if (data === 'menu:main') {
       await db.prepare('DELETE FROM withdraw_sessions WHERE telegram_id = ?').bind(tgId).run();
-      await tgCall(token, 'sendMessage', { chat_id: chatId, text: 'Choose an option below:', reply_markup: mainMenuKb() });
+      await tgCall(token, 'sendMessage', {
+        chat_id: chatId,
+        text: 'Choose an option below:',
+        reply_markup: mainMenuKb(),
+      });
     } else if (data === 'menu:balance') {
       const bal = await getUserBalance(db, user.id);
       const { results: hist } = await db
-        .prepare('SELECT amount_nano, description FROM reward_ledger_entries WHERE user_id = ? ORDER BY created_at DESC LIMIT 8')
+        .prepare(
+          'SELECT amount_nano, description FROM reward_ledger_entries WHERE user_id = ? ORDER BY created_at DESC LIMIT 8',
+        )
         .bind(user.id)
         .all();
       const lines = [
@@ -616,8 +755,10 @@ async function handleTelegramUpdate(update, env) {
         `Lifetime Rewards: ${bal.lifetimeRewardsTon} TON`,
         `Referral Rewards: ${bal.referralRewardsTon} TON`,
         '',
-        'Recent Ledger History:',
-        ...(hist?.length ? hist.map((h) => `• ${nanoToTon(h.amount_nano)} TON — ${h.description}`) : ['No entries yet.']),
+        'Recent Balance History:',
+        ...(hist?.length
+          ? hist.map((h) => `• ${nanoToTon(h.amount_nano)} TON — ${h.description}`)
+          : ['No entries yet.']),
       ];
       await tgCall(token, 'sendMessage', {
         chat_id: chatId,
@@ -625,16 +766,24 @@ async function handleTelegramUpdate(update, env) {
         reply_markup: { inline_keyboard: [[{ text: 'Back to Menu', callback_data: 'menu:main' }]] },
       });
     } else if (data === 'menu:referrals') {
-      const inv = await db.prepare('SELECT COUNT(*) AS c FROM referrals WHERE referrer_id = ?').bind(user.id).first();
-      const qual = await db.prepare("SELECT COUNT(*) AS c FROM referrals WHERE referrer_id = ? AND status = 'QUALIFIED'").bind(user.id).first();
+      const inv = await db
+        .prepare('SELECT COUNT(*) AS c FROM referrals WHERE referrer_id = ?')
+        .bind(user.id)
+        .first();
+      const qual = await db
+        .prepare("SELECT COUNT(*) AS c FROM referrals WHERE referrer_id = ? AND status = 'QUALIFIED'")
+        .bind(user.id)
+        .first();
       const bal = await getUserBalance(db, user.id);
-      const botUser = env.TELEGRAM_BOT_USERNAME || 'your_bot_username';
+      const refLine = botCfg.botUsername
+        ? `Link: https://t.me/${botCfg.botUsername}?start=ref_${user.referral_code}`
+        : `Code: ${user.referral_code}`;
       await tgCall(token, 'sendMessage', {
         chat_id: chatId,
         text: [
           'Invite Friends & Earn',
           `Referral Code: ${user.referral_code}`,
-          `Link: https://t.me/${botUser}?start=ref_${user.referral_code}`,
+          refLine,
           '',
           `Total Invited: ${inv?.c ?? 0}`,
           `Qualified Referrals: ${qual?.c ?? 0}`,
@@ -649,7 +798,9 @@ async function handleTelegramUpdate(update, env) {
         'Top Referrers Leaderboard (Qualified Only)',
         `Displayed Contest Pool: ${nanoToTon(settings.contest_prize_pool_nano)} TON (Top ${settings.contest_winner_count})`,
         '',
-        ...(leaders.length ? leaders.map((l) => `${l.rank}. ${l.displayName} — ${l.qualifiedReferrals} qualified`) : ['No qualified referrals yet.']),
+        ...(leaders.length
+          ? leaders.map((l) => `${l.rank}. ${l.displayName} — ${l.qualifiedReferrals} qualified`)
+          : ['No qualified referrals yet — claim an early top-10 spot!']),
         '',
         settings.is_pool_funding_verified
           ? 'Pool funding marked verified by admin.'
@@ -671,61 +822,97 @@ async function handleTelegramUpdate(update, env) {
       const { results: tasks } = await db
         .prepare('SELECT * FROM tasks WHERE is_active = 1 AND is_archived = 0 ORDER BY sort_order ASC')
         .all();
-      const { results: done } = await db.prepare('SELECT task_id FROM task_completions WHERE user_id = ?').bind(user.id).all();
+      const { results: done } = await db
+        .prepare('SELECT task_id FROM task_completions WHERE user_id = ?')
+        .bind(user.id)
+        .all();
       const doneSet = new Set((done || []).map((d) => d.task_id));
       const lines = [
         'Available Tasks',
-        'Telegram tasks checked via getChatMember (when bot permissions allow).',
+        'Telegram tasks use instant verification when bot permissions allow.',
         'X tasks use honest self-attestation (not automatically verified).',
         '',
       ];
       const kb = [];
       for (const t of tasks || []) {
         const isDone = doneSet.has(t.id);
-        lines.push(`${isDone ? '[DONE]' : '[OPEN]'} ${t.title} — ${nanoToTon(t.reward_nano)} TON`);
+        const rewardLabel =
+          BigInt(t.reward_nano) > 0n ? `${nanoToTon(t.reward_nano)} TON` : 'Required to Qualify';
+        lines.push(`${isDone ? '[DONE]' : '[OPEN]'} ${t.title} — ${rewardLabel}`);
         if (t.target_url) lines.push(`Link: ${t.target_url}`);
         lines.push('');
         if (!isDone) {
           kb.push([
             {
-              text: t.verification_method === 'SELF_ATTESTATION' ? `Self-Attest: ${t.title.slice(0, 24)}` : `Verify: ${t.title.slice(0, 28)}`,
+              text:
+                t.verification_method === 'SELF_ATTESTATION'
+                  ? `Self-Attest: ${t.title.slice(0, 24)}`
+                  : `Verify: ${t.title.slice(0, 28)}`,
               callback_data: `task:verify:${t.id}`,
             },
           ]);
         }
       }
       kb.push([{ text: 'Back to Menu', callback_data: 'menu:main' }]);
-      await tgCall(token, 'sendMessage', { chat_id: chatId, text: lines.join('\n'), reply_markup: { inline_keyboard: kb } });
+      await tgCall(token, 'sendMessage', {
+        chat_id: chatId,
+        text: lines.join('\n'),
+        reply_markup: { inline_keyboard: kb },
+      });
     } else if (data.startsWith('task:verify:')) {
       const taskId = data.slice('task:verify:'.length);
-      const task = await db.prepare('SELECT * FROM tasks WHERE id = ? AND is_active = 1 AND is_archived = 0').bind(taskId).first();
+      const task = await db
+        .prepare('SELECT * FROM tasks WHERE id = ? AND is_active = 1 AND is_archived = 0')
+        .bind(taskId)
+        .first();
       if (!task) {
-        await tgCall(token, 'sendMessage', { chat_id: chatId, text: 'Task not found or no longer active.' });
+        await tgCall(token, 'sendMessage', {
+          chat_id: chatId,
+          text: 'Task not found or no longer active.',
+        });
         return;
       }
-      const existing = await db.prepare('SELECT id FROM task_completions WHERE user_id = ? AND task_id = ?').bind(user.id, task.id).first();
+      const existing = await db
+        .prepare('SELECT id FROM task_completions WHERE user_id = ? AND task_id = ?')
+        .bind(user.id, task.id)
+        .first();
       if (existing) {
-        await tgCall(token, 'sendMessage', { chat_id: chatId, text: 'You have already completed this task.' });
+        await tgCall(token, 'sendMessage', {
+          chat_id: chatId,
+          text: 'You have already completed this task.',
+        });
         return;
       }
       let evidence = 'SELF_ATTESTED_BY_USER (not automatically verified via official X API)';
       if (task.verification_method === 'TELEGRAM_GET_CHAT_MEMBER') {
-        const check = await tgCall(token, 'getChatMember', { chat_id: task.telegram_chat_id, user_id: Number(tgId) });
+        const check = await tgCall(token, 'getChatMember', {
+          chat_id: task.telegram_chat_id,
+          user_id: Number(tgId),
+        });
         const status = check?.result?.status;
         if (!check?.ok || !['member', 'administrator', 'creator'].includes(status)) {
           await tgCall(token, 'sendMessage', {
             chat_id: chatId,
-            text: `Could not verify membership in ${task.telegram_chat_id}. Please join and retry. (Note: bot needs channel permissions for getChatMember.)`,
+            text: `Could not verify membership in ${task.telegram_chat_id}. Please join and retry. (Note: bot needs channel permissions to verify membership.)`,
           });
           return;
         }
-        evidence = `getChatMember:${status}`;
+        evidence = `verified:${status}`;
       }
       await db
         .prepare(
           'INSERT INTO task_completions (id, user_id, task_id, verification_method, status, evidence, reward_nano_snapshot, completed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         )
-        .bind(crypto.randomUUID(), user.id, task.id, task.verification_method, 'COMPLETED', evidence, task.reward_nano, nowIso())
+        .bind(
+          crypto.randomUUID(),
+          user.id,
+          task.id,
+          task.verification_method,
+          'COMPLETED',
+          evidence,
+          task.reward_nano,
+          nowIso(),
+        )
         .run();
       if (BigInt(task.reward_nano) > 0n) {
         await creditLedgerOnce(db, {
@@ -733,7 +920,10 @@ async function handleTelegramUpdate(update, env) {
           type: 'TASK_REWARD',
           amountNano: BigInt(task.reward_nano),
           idempotencyKey: `task:${user.id}:${task.id}`,
-          description: task.verification_method === 'SELF_ATTESTATION' ? `Task reward (self-attested): ${task.title}` : `Task reward: ${task.title}`,
+          description:
+            task.verification_method === 'SELF_ATTESTATION'
+              ? `Task reward (self-attested): ${task.title}`
+              : `Task reward: ${task.title}`,
           refType: 'TASK',
           refId: task.id,
         });
@@ -758,7 +948,9 @@ async function handleTelegramUpdate(update, env) {
       const bal = await getUserBalance(db, user.id);
       const s = await getSettings(db);
       await db
-        .prepare('INSERT OR REPLACE INTO withdraw_sessions (telegram_id, stage, amount_ton, updated_at) VALUES (?, ?, NULL, ?)')
+        .prepare(
+          'INSERT OR REPLACE INTO withdraw_sessions (telegram_id, stage, amount_ton, updated_at) VALUES (?, ?, NULL, ?)',
+        )
         .bind(tgId, 'AWAITING_AMOUNT', nowIso())
         .run();
       await tgCall(token, 'sendMessage', {
@@ -770,6 +962,2264 @@ async function handleTelegramUpdate(update, env) {
   }
 }
 
+// ---------- HTML Renderers (Dynamic env injection, zero hardcoded usernames) ----------
+function renderLandingHtml(env, stats) {
+  const cfg = getBotConfig(env);
+  const botUrlEsc = escapeHtml(cfg.botUrl);
+  const botUserEsc = escapeHtml(cfg.botUsername);
+  const supportUrlEsc = escapeHtml(cfg.supportUrl);
+  const botTargetAttr = cfg.botUsername ? ' target="_blank" rel="noopener noreferrer"' : '';
+  const supportTargetAttr = cfg.supportConfigured || cfg.botUsername ? ' target="_blank" rel="noopener noreferrer"' : '';
+  const year = new Date().getUTCFullYear();
+
+  const initialWelcome = escapeHtml(stats?.welcomeRewardTon || '0.003');
+  const initialRef = escapeHtml(stats?.referralRewardTon || '0.005');
+  const initialMin = escapeHtml(stats?.minWithdrawalTon || '0.003');
+  const initialUsers = Number(stats?.totalUsers ?? 0);
+  const heroCommunityStat = initialUsers >= 10 ? String(initialUsers) : 'Early Access';
+  const heroCommunityLabel = initialUsers >= 10 ? 'Registered Users' : 'Launch Cohort Live';
+  const setupNotice = cfg.botUsername
+    ? ''
+    : '<div class="setup-banner" role="status"><strong>Bot link pending configuration:</strong> Set <code>TELEGRAM_BOT_USERNAME</code> and <code>TELEGRAM_BOT_TOKEN</code> in your Cloudflare Worker environment to activate live Telegram CTAs.</div>';
+
+  return `<!doctype html>
+<html lang="en" class="scroll-smooth">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dtonpay — Refer &amp; Earn TON Rewards on Telegram</title>
+    <meta
+      name="description"
+      content="Join the Dtonpay TON &amp; Telegram Refer &amp; Earn reward program. Complete community tasks, invite qualified friends, compete in the 150 TON Top-10 contest, and track exact TON balances transparently."
+    />
+    <meta property="og:title" content="Dtonpay — Refer &amp; Earn TON Rewards on Telegram" />
+    <meta
+      property="og:description"
+      content="1,000 TON total campaign reward pool, including a dedicated 150 TON Top-10 Referrer Contest. Safe one-time registration, exact balance tracking, and manual admin payout review."
+    />
+    <meta
+      property="og:image"
+      content="https://cdn.jsdelivr.net/gh/exobon/Dtonpay@main/apps/landing/assets/ton-hero.jpg"
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Dtonpay — Refer &amp; Earn TON Rewards on Telegram" />
+    <meta
+      name="twitter:description"
+      content="Complete Telegram &amp; social tasks, invite qualified friends, and track exact TON rewards with transparent rules."
+    />
+    <meta
+      name="twitter:image"
+      content="https://cdn.jsdelivr.net/gh/exobon/Dtonpay@main/apps/landing/assets/ton-hero.jpg"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #f7fafd;
+        --paper: #ffffff;
+        --inset: #eef6fc;
+        --dark: #071426;
+        --dark-card: #0b192c;
+        --dark-bar: #0f223b;
+        --ink: #071426;
+        --muted: #4b5d73;
+        --line: #d4e2ee;
+        --line-strong: #b6cde0;
+        --ton: #0098ea;
+        --ton-dark: #0077c2;
+        --tg: #2aabee;
+        --tg-grad: linear-gradient(135deg, #2aabee 0%, #0088cc 100%);
+        --ton-soft: #e6f5fe;
+        --ton-soft-border: #bae0fc;
+        --green: #0f9f6e;
+        --green-bg: #dcfce7;
+        --amber-bg: #fef3c7;
+        --amber-tx: #92400e;
+        --amber-bd: #f59e0b;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        overflow-x: clip;
+        max-width: 100%;
+      }
+
+      body {
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        line-height: 1.5;
+      }
+
+      h1,
+      h2,
+      h3,
+      .display {
+        font-family: 'Space Grotesk', 'Inter', sans-serif;
+      }
+
+      .mono {
+        font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+
+      .wrap {
+        max-width: 1180px;
+        margin: 0 auto;
+        padding: 0 22px;
+      }
+
+      /* Keyframes */
+      @keyframes pulse {
+        0%,
+        100% {
+          box-shadow: 0 0 0 0 rgba(15, 159, 110, 0.45);
+        }
+        50% {
+          box-shadow: 0 0 0 7px rgba(15, 159, 110, 0);
+        }
+      }
+      @keyframes floatY {
+        0%,
+        100% {
+          transform: translateY(0px);
+        }
+        50% {
+          transform: translateY(-7px);
+        }
+      }
+      @keyframes floatChip {
+        0%,
+        100% {
+          transform: translateY(0px);
+        }
+        50% {
+          transform: translateY(-4px);
+        }
+      }
+      @keyframes shimmer {
+        0% {
+          transform: translateX(-120%) skewX(-20deg);
+        }
+        100% {
+          transform: translateX(220%) skewX(-20deg);
+        }
+      }
+      @keyframes glowDrift {
+        0%,
+        100% {
+          transform: translate(0, 0) scale(1);
+          opacity: 0.72;
+        }
+        50% {
+          transform: translate(12px, -10px) scale(1.04);
+          opacity: 0.95;
+        }
+      }
+      @keyframes gentleZoom {
+        0%,
+        100% {
+          transform: scale(1.01);
+        }
+        50% {
+          transform: scale(1.045);
+        }
+      }
+
+      .reveal {
+        opacity: 0;
+        transform: translateY(18px);
+        transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+          transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .reveal.visible {
+        opacity: 1;
+        transform: translateY(0);
+      }
+      .delay-1 {
+        transition-delay: 0.06s;
+      }
+      .delay-2 {
+        transition-delay: 0.14s;
+      }
+      .delay-3 {
+        transition-delay: 0.22s;
+      }
+
+      /* Sticky frosted header */
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 50;
+        height: 64px;
+        background: rgba(247, 250, 253, 0.9);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border-bottom: 1px solid var(--line);
+      }
+
+      nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 64px;
+        gap: 12px;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+        color: var(--ink);
+        font-family: 'Space Grotesk', sans-serif;
+        font-weight: 800;
+        font-size: 18px;
+        letter-spacing: -0.02em;
+        flex-shrink: 0;
+      }
+
+      .brand-mark {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        background: var(--tg-grad);
+        display: grid;
+        place-items: center;
+        box-shadow: 0 4px 12px rgba(0, 152, 234, 0.3);
+      }
+
+      .nav-right {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+      }
+
+      .nav-link {
+        text-decoration: none;
+        color: var(--muted);
+        font-size: 13.5px;
+        font-weight: 600;
+        transition: color 0.15s;
+        white-space: nowrap;
+      }
+      .nav-link:hover {
+        color: var(--ton);
+      }
+
+      /* Pill Buttons */
+      .btn {
+        position: relative;
+        overflow: hidden;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 10px 18px;
+        border-radius: 999px;
+        font-family: 'Space Grotesk', 'Inter', sans-serif;
+        font-size: 13.5px;
+        font-weight: 700;
+        text-decoration: none;
+        cursor: pointer;
+        border: 1.5px solid transparent;
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+          box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.15s;
+        white-space: nowrap;
+      }
+      .btn:hover {
+        transform: translateY(-2px);
+      }
+      .btn-primary {
+        background: var(--ink);
+        color: #ffffff;
+        border-color: var(--ink);
+      }
+      .btn-ton {
+        background: var(--tg-grad);
+        color: #ffffff;
+        border-color: var(--ton-dark);
+        box-shadow: 0 6px 18px rgba(0, 152, 234, 0.28);
+      }
+      .btn-ton::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 45%;
+        height: 100%;
+        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+        animation: shimmer 3.8s ease-in-out infinite;
+      }
+      .btn-outline {
+        background: var(--paper);
+        color: var(--ink);
+        border-color: var(--line-strong);
+      }
+      .btn-outline:hover {
+        border-color: var(--ton);
+        color: var(--ton-dark);
+      }
+
+      /* Setup Notice */
+      .setup-banner {
+        margin-bottom: 18px;
+        background: var(--amber-bg);
+        border: 1px solid var(--amber-bd);
+        color: var(--amber-tx);
+        border-radius: 12px;
+        padding: 10px 14px;
+        font-size: 12.5px;
+      }
+
+      /* Split Hero (overflow clipped inside dedicated glow wrapper) */
+      .hero {
+        position: relative;
+        overflow-x: clip;
+        padding: 44px 0 52px;
+        background-image: radial-gradient(rgba(0, 152, 234, 0.13) 1px, transparent 1px);
+        background-size: 26px 26px;
+      }
+
+      .hero-bg-layer {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        pointer-events: none;
+        z-index: 0;
+      }
+
+      .hglow {
+        position: absolute;
+        top: -90px;
+        right: -80px;
+        width: min(460px, 60vw);
+        height: min(460px, 60vw);
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(42, 171, 238, 0.22), transparent 68%);
+        animation: glowDrift 8s ease-in-out infinite;
+      }
+
+      .hero-grid {
+        position: relative;
+        z-index: 1;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr);
+        gap: 34px;
+        align-items: center;
+      }
+
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 13px;
+        border-radius: 999px;
+        border: 1px solid var(--ton-soft-border);
+        background: var(--ton-soft);
+        font-size: 11.5px;
+        font-weight: 700;
+        color: var(--ton-dark);
+        margin-bottom: 18px;
+        letter-spacing: 0.02em;
+      }
+
+      .live-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--green);
+        animation: pulse 2s infinite;
+        flex-shrink: 0;
+      }
+
+      .hero h1 {
+        font-size: clamp(31px, 4.4vw, 52px);
+        font-weight: 800;
+        line-height: 1.06;
+        letter-spacing: -0.035em;
+        margin-bottom: 16px;
+      }
+
+      .hero h1 .accent {
+        background: linear-gradient(135deg, #0098ea 0%, #2aabee 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+
+      .hero-sub {
+        font-size: 15.8px;
+        color: var(--muted);
+        max-width: 510px;
+        margin-bottom: 24px;
+      }
+
+      .hero-ctas {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 28px;
+      }
+
+      .kpi-strip {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+        padding-top: 20px;
+        border-top: 1px solid var(--line);
+      }
+
+      .kpi-val {
+        font-family: 'Space Grotesk', sans-serif;
+        font-size: 18px;
+        font-weight: 800;
+        color: var(--ink);
+        letter-spacing: -0.02em;
+      }
+
+      .kpi-lbl {
+        font-size: 11.5px;
+        color: var(--muted);
+        margin-top: 2px;
+      }
+
+      /* Dark Hero Stage */
+      .stage {
+        background: var(--dark);
+        border-radius: 22px;
+        overflow: hidden;
+        box-shadow: 0 26px 56px rgba(7, 20, 38, 0.22);
+        border: 1px solid #163052;
+      }
+
+      .stage-media {
+        position: relative;
+        aspect-ratio: 16 / 9;
+        overflow: hidden;
+        background: var(--dark);
+      }
+
+      .stage-media img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+        animation: gentleZoom 11s ease-in-out infinite;
+      }
+
+      .stage-overlay {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(180deg, rgba(7, 20, 38, 0.12) 0%, rgba(7, 20, 38, 0.82) 100%);
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: 16px;
+      }
+
+      .chip-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .float-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 11px;
+        border-radius: 999px;
+        background: rgba(7, 20, 38, 0.78);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(42, 171, 238, 0.35);
+        color: #e0f2fe;
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 11px;
+        font-weight: 600;
+        animation: floatChip 4.5s ease-in-out infinite;
+      }
+
+      .float-chip.right {
+        animation-delay: 1.5s;
+        border-color: rgba(16, 185, 129, 0.45);
+        color: #a7f3d0;
+      }
+
+      .stage-caption {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        gap: 12px;
+        color: #fff;
+      }
+
+      .stage-caption-title {
+        font-family: 'Space Grotesk', sans-serif;
+        font-size: 18px;
+        font-weight: 800;
+      }
+
+      .stage-caption-sub {
+        font-size: 12px;
+        color: #b6cde4;
+      }
+
+      .stage-caption-val {
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 17px;
+        font-weight: 600;
+        color: #38bdf8;
+        white-space: nowrap;
+      }
+
+      .stage-bar {
+        background: var(--dark-bar);
+        border-top: 1px solid #1a3354;
+        padding: 12px 14px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .stage-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .s-pill {
+        background: rgba(255, 255, 255, 0.08);
+        color: #cde0f5;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 999px;
+        padding: 6px 12px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: 0.15s;
+      }
+
+      .s-pill.active,
+      .s-pill:hover {
+        background: var(--tg);
+        color: #ffffff;
+        border-color: var(--tg);
+      }
+
+      /* Sections */
+      section.block {
+        padding: 48px 0;
+        border-top: 1px solid var(--line);
+      }
+
+      .sec-head {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: flex-end;
+        gap: 16px;
+        margin-bottom: 24px;
+      }
+
+      .sec-head h2 {
+        font-size: clamp(22px, 2.8vw, 30px);
+        font-weight: 800;
+        letter-spacing: -0.025em;
+      }
+
+      .sec-head p {
+        color: var(--muted);
+        font-size: 14.5px;
+        margin-top: 4px;
+      }
+
+      /* Shared Semantic Badge Pill */
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 1.2;
+        letter-spacing: 0.02em;
+        border: 1px solid transparent;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .badge-ton {
+        background: var(--ton-soft);
+        color: var(--ton-dark);
+        border-color: var(--ton-soft-border);
+      }
+
+      .badge-dark {
+        background: var(--ink);
+        color: #38bdf8;
+        border-color: var(--ink);
+      }
+
+      .badge-green {
+        background: var(--green-bg);
+        color: var(--green);
+        border-color: #a7f3d0;
+      }
+
+      .badge-self {
+        background: var(--amber-bg);
+        color: var(--amber-tx);
+        border-color: var(--amber-bd);
+      }
+
+      .badge-neutral {
+        background: #f1f5f9;
+        color: #334155;
+        border-color: #cbd5e1;
+      }
+
+      /* 3-Step Flow */
+      .steps-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      .step-card {
+        background: var(--paper);
+        border: 1.5px solid var(--line);
+        border-radius: 16px;
+        padding: 22px;
+        transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s,
+          box-shadow 0.25s;
+      }
+
+      .step-card:hover {
+        transform: translateY(-4px);
+        border-color: var(--ton);
+        box-shadow: 0 12px 26px rgba(0, 152, 234, 0.1);
+      }
+
+      .step-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: var(--ton-soft);
+        border: 1px solid var(--ton-soft-border);
+        color: var(--ton-dark);
+        display: grid;
+        place-items: center;
+        margin-bottom: 14px;
+      }
+
+      .step-card h3 {
+        font-size: 17px;
+        font-weight: 800;
+        margin-bottom: 6px;
+      }
+
+      .step-card p {
+        font-size: 13.5px;
+        color: var(--muted);
+      }
+
+      /* Dark Calculator Spotlight */
+      .dark-banner {
+        background: var(--dark-card);
+        border: 1px solid #1a3354;
+        border-radius: 22px;
+        padding: 28px;
+        display: grid;
+        grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+        gap: 28px;
+        align-items: center;
+        color: #fff;
+      }
+
+      .dark-preview {
+        background: #071426;
+        border: 1px solid rgba(42, 171, 238, 0.22);
+        border-radius: 14px;
+        padding: 22px;
+      }
+
+      .calc-range {
+        width: 100%;
+        accent-color: var(--tg);
+        margin: 12px 0;
+        cursor: pointer;
+      }
+
+      .dark-banner h2 {
+        font-size: clamp(23px, 3vw, 31px);
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        margin: 12px 0 10px;
+      }
+
+      .dark-banner p {
+        color: #a9bdd4;
+        font-size: 14.5px;
+        margin-bottom: 14px;
+      }
+
+      .ref-gen-box {
+        display: flex;
+        gap: 8px;
+        margin-top: 14px;
+        flex-wrap: wrap;
+      }
+
+      .ref-input {
+        flex: 1;
+        min-width: 180px;
+        padding: 10px 14px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        background: rgba(255, 255, 255, 0.08);
+        color: #fff;
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 12.5px;
+      }
+      .ref-input::placeholder {
+        color: #8ba5c4;
+      }
+
+      /* Balanced Contest + Leaderboard Two-Column Grid */
+      .dual-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+        gap: 22px;
+        align-items: stretch;
+      }
+
+      .right-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+
+      .neo-card {
+        background: var(--paper);
+        border: 2.5px solid var(--ink);
+        border-radius: 22px;
+        box-shadow: 7px 7px 0 var(--ton);
+        padding: 26px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+
+      .trophy-banner {
+        border-radius: 14px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        background: #f0f7fc;
+        margin-bottom: 16px;
+        display: flex;
+        align-items: center;
+        padding: 8px 16px 8px 8px;
+        gap: 14px;
+      }
+
+      .trophy-banner img {
+        width: 132px;
+        height: 99px;
+        object-fit: cover;
+        border-radius: 10px;
+        animation: floatY 5s ease-in-out infinite;
+        flex-shrink: 0;
+      }
+
+      .neo-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 9px 0;
+        font-size: 14px;
+        border-bottom: 1px dashed #e2ecf5;
+        gap: 10px;
+      }
+
+      .neo-row-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .check-circle {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: var(--ton-soft);
+        border: 1.5px solid var(--ton);
+        color: var(--ton-dark);
+        display: grid;
+        place-items: center;
+        font-size: 11px;
+        font-weight: 800;
+        flex-shrink: 0;
+      }
+
+      .pool-explain {
+        margin-top: 12px;
+        font-size: 12.8px;
+        color: var(--muted);
+        background: #f8fbfe;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 10px 12px;
+      }
+
+      .tier-grid {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 8px;
+        margin-top: 12px;
+      }
+
+      .tier-box {
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 9px 6px;
+        text-align: center;
+      }
+
+      .tier-rank {
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      .tier-pct {
+        font-family: 'Space Grotesk', sans-serif;
+        font-weight: 800;
+        font-size: 14px;
+        color: var(--ton-dark);
+      }
+
+      .neo-callout {
+        background: var(--inset);
+        border: 1.5px solid var(--ton-soft-border);
+        border-radius: 12px;
+        padding: 12px 14px;
+        font-size: 12.5px;
+        color: #1e3a5f;
+        margin-top: 16px;
+      }
+
+      .lb-card,
+      .payout-card {
+        background: var(--paper);
+        border: 1.5px solid var(--line);
+        border-radius: 20px;
+        padding: 24px;
+      }
+
+      .lb-empty {
+        background: var(--bg);
+        border: 1.5px dashed var(--line-strong);
+        border-radius: 14px;
+        padding: 20px 16px;
+        text-align: center;
+      }
+
+      .lb-empty p {
+        font-size: 13.5px;
+        color: var(--muted);
+        margin-bottom: 12px;
+      }
+
+      .lb-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 11px 12px;
+        border-radius: 12px;
+        background: var(--bg);
+        border: 1px solid var(--line);
+        margin-top: 9px;
+        font-size: 13.5px;
+      }
+
+      .payout-steps {
+        display: grid;
+        gap: 10px;
+        margin-top: 12px;
+      }
+
+      .payout-step {
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      .payout-num {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: var(--ton-soft);
+        color: var(--ton-dark);
+        font-family: 'Space Grotesk', sans-serif;
+        font-weight: 800;
+        font-size: 12px;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        margin-top: 1px;
+      }
+
+      /* 4-Column Rates */
+      .price-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+      }
+
+      .p-card {
+        background: var(--paper);
+        border: 1.5px solid var(--line);
+        border-radius: 16px;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s,
+          box-shadow 0.25s;
+      }
+      .p-card:hover {
+        transform: translateY(-4px);
+        border-color: var(--ton);
+        box-shadow: 0 12px 26px rgba(0, 152, 234, 0.1);
+      }
+      .p-card.featured {
+        border-color: var(--ton);
+        background: linear-gradient(180deg, #ebf7ff 0%, #ffffff 45%);
+      }
+      .p-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 12px;
+        gap: 8px;
+      }
+      .p-name {
+        font-family: 'Space Grotesk', sans-serif;
+        font-weight: 800;
+        font-size: 15px;
+      }
+      .p-price {
+        font-family: 'Space Grotesk', sans-serif;
+        font-size: 26px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        margin-bottom: 10px;
+      }
+      .p-price span {
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--muted);
+      }
+      .p-list {
+        font-size: 12.8px;
+        color: var(--muted);
+        list-style: none;
+        display: grid;
+        gap: 5px;
+        margin-bottom: 18px;
+      }
+
+      /* Categorized Balanced Task Rows (4 TG + 3 X) */
+      .task-group-title {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin: 22px 0 12px;
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--ink);
+      }
+
+      .task-grid-tg {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .task-grid-x {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .t-card {
+        background: var(--paper);
+        border: 1.5px solid var(--line);
+        border-radius: 14px;
+        padding: 15px 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        text-decoration: none;
+        color: var(--ink);
+        transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
+        min-width: 0;
+      }
+      .t-card:hover {
+        transform: translateY(-3px);
+        border-color: var(--ton);
+        box-shadow: 0 10px 22px rgba(0, 152, 234, 0.1);
+      }
+      .t-left {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+      }
+      .t-icon {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+      }
+      .t-icon.tg {
+        background: var(--ton-soft);
+        color: var(--ton);
+      }
+      .t-icon.x {
+        background: #f1f5f9;
+        color: #0f172a;
+      }
+      .t-title {
+        font-family: 'Space Grotesk', sans-serif;
+        font-weight: 700;
+        font-size: 14px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .t-sub {
+        font-family: 'IBM Plex Mono', monospace;
+        font-size: 11px;
+        color: var(--muted);
+        margin-top: 2px;
+      }
+
+      /* FAQ Accordion */
+      .faq-list {
+        max-width: 820px;
+        display: grid;
+        gap: 12px;
+      }
+
+      details.faq-item {
+        background: var(--paper);
+        border: 1.5px solid var(--line);
+        border-radius: 14px;
+        padding: 16px 20px;
+      }
+
+      details.faq-item summary {
+        cursor: pointer;
+        font-family: 'Space Grotesk', sans-serif;
+        font-weight: 700;
+        font-size: 15px;
+        list-style: none;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+      }
+
+      details.faq-item summary::after {
+        content: '+';
+        font-family: 'IBM Plex Mono', monospace;
+        color: var(--ton);
+        font-size: 18px;
+      }
+
+      details.faq-item[open] summary::after {
+        content: '−';
+      }
+
+      details.faq-item p {
+        margin-top: 10px;
+        font-size: 13.8px;
+        color: var(--muted);
+      }
+
+      /* Multi-Column Compliance Footer */
+      footer {
+        background: var(--dark);
+        color: #cde0f5;
+        margin-top: 24px;
+        padding: 44px 0 32px;
+        border-top: 1px solid #163052;
+      }
+
+      .footer-grid {
+        display: grid;
+        grid-template-columns: 1.4fr 1fr 1fr;
+        gap: 28px;
+        padding-bottom: 28px;
+        border-bottom: 1px solid #1a3354;
+      }
+
+      .footer-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        color: #ffffff;
+        text-decoration: none;
+        font-family: 'Space Grotesk', sans-serif;
+        font-weight: 800;
+        font-size: 18px;
+        margin-bottom: 10px;
+      }
+
+      .footer-desc {
+        font-size: 13.5px;
+        color: #93afc9;
+        max-width: 340px;
+      }
+
+      .footer-col h3 {
+        font-size: 13px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #ffffff;
+        margin-bottom: 12px;
+      }
+
+      .footer-links {
+        list-style: none;
+        display: grid;
+        gap: 9px;
+      }
+
+      .footer-links a {
+        color: #93afc9;
+        text-decoration: none;
+        font-size: 13.5px;
+        transition: color 0.15s;
+      }
+
+      .footer-links a:hover {
+        color: #38bdf8;
+      }
+
+      .footer-bottom {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        padding-top: 20px;
+        font-size: 12.5px;
+        color: #7c99b8;
+      }
+
+      /* Mobile-only docked bottom CTA (hidden on desktop >= 768px) */
+      .mobile-cta-dock {
+        display: none;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+        .reveal {
+          opacity: 1;
+          transform: none;
+        }
+      }
+
+      @media (max-width: 1024px) {
+        .hero-grid,
+        .dark-banner,
+        .dual-grid {
+          grid-template-columns: 1fr;
+        }
+        .price-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .task-grid-x,
+        .steps-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .footer-grid {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+
+      @media (max-width: 767px) {
+        body {
+          padding-bottom: 88px;
+        }
+        .nav-link {
+          display: none;
+        }
+        .mobile-cta-dock {
+          position: fixed;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          z-index: 60;
+          display: flex;
+          padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
+          background: rgba(247, 250, 253, 0.96);
+          backdrop-filter: blur(12px);
+          border-top: 1px solid var(--line);
+        }
+        .mobile-cta-dock .btn {
+          width: 100%;
+          padding: 12px 18px;
+        }
+      }
+
+      @media (max-width: 600px) {
+        .kpi-strip,
+        .price-grid,
+        .task-grid-tg,
+        .task-grid-x,
+        .steps-grid,
+        .footer-grid {
+          grid-template-columns: 1fr;
+        }
+        .tier-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .trophy-banner {
+          flex-direction: column;
+          text-align: center;
+          padding: 14px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <nav aria-label="Primary navigation">
+          <a href="/" class="brand">
+            <span class="brand-mark" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M12 20.4L4.6 7.5C4.05 6.65 4.74 5.5 5.83 5.5H18.17C19.26 5.5 19.95 6.65 19.4 7.6L12 20.4Z"
+                  stroke="#FFFFFF"
+                  stroke-width="2.1"
+                  stroke-linejoin="round"
+                />
+                <path d="M12 5.5V20.4" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" />
+              </svg>
+            </span>
+            Dtonpay
+          </a>
+          <div class="nav-right">
+            <a href="#how" class="nav-link">Refer &amp; Earn</a>
+            <a href="#calculator" class="nav-link">Calculator</a>
+            <a href="#leaderboard" class="nav-link">Leaderboard</a>
+            <a href="#tasks" class="nav-link">Tasks</a>
+            <a href="#faq" class="nav-link">FAQ</a>
+            <a href="${botUrlEsc}"${botTargetAttr} class="btn btn-ton">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M21.8 4.6c.3-.9-.5-1.7-1.4-1.4L2.9 9.9c-1 .4-.9 1.8.1 2.1l4.5 1.4 1.7 5.3c.3.9 1.4 1.1 2 .4l2.5-2.5 4.6 3.4c.8.6 1.9.1 2.1-.8L21.8 4.6ZM9.3 13.1l8.6-5.4c.2-.1.4.2.2.3l-7.1 6.4-.3 3.2-1.4-4.5Z"/>
+              </svg>
+              Open Bot
+            </a>
+          </div>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <!-- Split Hero -->
+      <section class="hero" id="bot-setup">
+        <div class="hero-bg-layer" aria-hidden="true">
+          <div class="hglow"></div>
+        </div>
+        <div class="wrap">
+          ${setupNotice}
+          <div class="hero-grid">
+            <div>
+              <div class="eyebrow">
+                <span class="live-dot"></span>
+                TON &amp; TELEGRAM REFER &amp; EARN REWARD PROGRAM
+              </div>
+              <h1>
+                Refer friends. Earn <span class="accent">TON rewards</span> transparently.
+              </h1>
+              <p class="hero-sub">
+                Invite friends with your personal Telegram referral link, complete simple community
+                tasks, and track every balance entry with exact TON precision.
+              </p>
+              <div class="hero-ctas">
+                <a href="${botUrlEsc}"${botTargetAttr} class="btn btn-ton">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M21.8 4.6c.3-.9-.5-1.7-1.4-1.4L2.9 9.9c-1 .4-.9 1.8.1 2.1l4.5 1.4 1.7 5.3c.3.9 1.4 1.1 2 .4l2.5-2.5 4.6 3.4c.8.6 1.9.1 2.1-.8L21.8 4.6ZM9.3 13.1l8.6-5.4c.2-.1.4.2.2.3l-7.1 6.4-.3 3.2-1.4-4.5Z"/>
+                  </svg>
+                  Start on Telegram
+                </a>
+                <a href="#leaderboard" class="btn btn-primary">150 TON Contest</a>
+                <a href="#faq" class="btn btn-outline">Payout Rules</a>
+              </div>
+              <div class="kpi-strip">
+                <div>
+                  <div class="kpi-val" id="kpiWelcome">${initialWelcome} TON</div>
+                  <div class="kpi-lbl">Welcome Reward</div>
+                </div>
+                <div>
+                  <div class="kpi-val" id="kpiRef">${initialRef} TON</div>
+                  <div class="kpi-lbl">Per Qualified Ref</div>
+                </div>
+                <div>
+                  <div class="kpi-val" id="kpiMin">${initialMin} TON</div>
+                  <div class="kpi-lbl">Min Withdrawal</div>
+                </div>
+                <div>
+                  <div class="kpi-val" id="kpiUsers">${heroCommunityStat}</div>
+                  <div class="kpi-lbl" id="kpiUsersLabel">${heroCommunityLabel}</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Dark Hero Visual with Custom 3D TON Artwork -->
+            <div class="stage">
+              <div class="stage-media">
+                <img
+                  src="https://cdn.jsdelivr.net/gh/exobon/Dtonpay@main/apps/landing/assets/ton-hero.jpg"
+                  alt="3D TON crystal diamond surrounded by Telegram paper planes and orbital rings"
+                  loading="eager"
+                />
+                <div class="stage-overlay">
+                  <div class="chip-row">
+                    <span class="float-chip" id="stageTag">● SAFE ONE-TIME REGISTRATION</span>
+                    <span class="float-chip right">✓ Exact Balance Tracking</span>
+                  </div>
+                  <div class="stage-caption">
+                    <div>
+                      <div class="stage-caption-title" id="stageTitle">Welcome Bonus on Start</div>
+                      <div class="stage-caption-sub" id="stageDesc">
+                        One-time welcome credit &amp; your personal referral link
+                      </div>
+                    </div>
+                    <div class="stage-caption-val" id="stageVal">+${initialWelcome} TON</div>
+                  </div>
+                </div>
+              </div>
+              <div class="stage-bar">
+                <div class="stage-pills">
+                  <button type="button" class="s-pill active" data-stage="start">/start</button>
+                  <button type="button" class="s-pill" data-stage="refer">Refer &amp; Earn</button>
+                  <button type="button" class="s-pill" data-stage="withdraw">Withdraw</button>
+                </div>
+                <a href="#tasks" class="btn btn-ton" style="padding: 6px 13px; font-size: 12px">
+                  View Tasks →
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div class="wrap">
+        <!-- 3-Step Refer & Earn Program Flow -->
+        <section class="block reveal" id="how">
+          <div class="sec-head">
+            <div>
+              <h2>How the Refer &amp; Earn Program Works</h2>
+              <p>Bonuses are credited once per qualified friend — never from raw link clicks.</p>
+            </div>
+            <span class="badge badge-ton">Exact Balance Tracking</span>
+          </div>
+
+          <div class="steps-grid">
+            <div class="step-card reveal delay-1">
+              <div class="step-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
+                  <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                  <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                </svg>
+              </div>
+              <h3>1. Share Your Unique Link</h3>
+              <p>
+                Tap <strong>Invite Friends</strong> inside the Telegram bot to get your personal
+                referral link (<code class="mono">?start=ref_CODE</code>).
+              </p>
+            </div>
+            <div class="step-card reveal delay-2">
+              <div class="step-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                  <polyline points="22 4 12 14.01 9 11.01"/>
+                </svg>
+              </div>
+              <h3>2. Friend Qualifies</h3>
+              <p>
+                Your friend joins the bot and completes at least <strong>1 active task</strong>.
+                Self-referrals and duplicate accounts are automatically blocked.
+              </p>
+            </div>
+            <div class="step-card reveal delay-3">
+              <div class="step-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true">
+                  <path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/>
+                  <path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/>
+                  <path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/>
+                </svg>
+              </div>
+              <h3>3. Earn &amp; Request Payout</h3>
+              <p>
+                <strong>${initialRef} TON</strong> is added to your balance and counts toward the
+                <strong>Top 10 Contest</strong>. Request manual withdrawal starting at
+                <strong>${initialMin} TON</strong>.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Dark Spotlight Banner: Reward Calculator + Referral Link Preview -->
+        <section class="block reveal" id="calculator">
+          <div class="dark-banner">
+            <div class="dark-preview">
+              <div style="display: flex; justify-content: space-between; align-items: baseline">
+                <label for="rs" style="font-size: 13px; color: #a9bdd4">Qualified Referrals</label>
+                <span class="mono" id="rc" style="color: #38bdf8; font-size: 20px; font-weight: 600">10</span>
+              </div>
+              <input type="range" id="rs" class="calc-range" min="0" max="200" value="10" />
+              <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #cde0f5; margin: 6px 0 16px; cursor: pointer">
+                <input type="checkbox" id="wt" checked style="accent-color: #2aabee" />
+                Include one-time welcome reward (${initialWelcome} TON)
+              </label>
+              <div style="border-top: 1px solid rgba(255,255,255,0.12); padding-top: 14px; display: flex; justify-content: space-between; align-items: flex-end; gap: 10px">
+                <div>
+                  <div style="font-size: 11px; color: #8ba5c4; text-transform: uppercase">Estimated Total</div>
+                  <div class="mono" id="cn" style="font-size: 11px; color: #6482a6">53,000,000 nanoTON</div>
+                </div>
+                <div class="mono" id="ct" style="font-size: 26px; font-weight: 600; color: #38bdf8">0.053 TON</div>
+              </div>
+            </div>
+
+            <div>
+              <span class="badge" style="background: rgba(42,171,238,0.16); color: #7dd3fc; border-color: rgba(42,171,238,0.35)">
+                EXACT TON PRECISION
+              </span>
+              <h2>Reward Calculator &amp; Link Preview</h2>
+              <p>
+                Estimate your rewards from qualified referrals with exact TON precision and preview
+                how your personal Telegram invite link looks before sharing it.
+              </p>
+              <div class="ref-gen-box">
+                <input
+                  type="text"
+                  id="rci"
+                  class="ref-input"
+                  aria-label="Referral code"
+                  placeholder="Enter your referral code (e.g. TON7X9A)"
+                />
+                <button type="button" id="cpb" class="btn btn-ton">Copy Link</button>
+              </div>
+              <div class="mono" id="rpv" style="font-size: 11.5px; color: #7dd3fc; margin-top: 10px; word-break: break-all">
+                ${cfg.botUsername ? `https://t.me/${botUserEsc}?start=ref_YOURCODE` : 'Configure TELEGRAM_BOT_USERNAME to generate live invite links'}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Balanced Two-Column Contest & Leaderboard Section -->
+        <section class="block reveal" id="leaderboard">
+          <div class="dual-grid">
+            <div class="neo-card">
+              <div>
+                <div class="trophy-banner">
+                  <img
+                    src="https://cdn.jsdelivr.net/gh/exobon/Dtonpay@main/apps/landing/assets/ton-trophy.jpg"
+                    alt="3D glass blue trophy and TON diamond reward badge"
+                    loading="lazy"
+                  />
+                  <div style="flex: 1">
+                    <span class="badge badge-dark">SEASON 1 CONTEST</span>
+                    <h2 style="font-size: 22px; font-weight: 800; margin-top: 6px; line-height: 1.15">
+                      Top-Referrer Contest
+                    </h2>
+                    <div class="mono" style="font-size: 11.5px; color: var(--muted); margin-top: 4px">
+                      150 TON Contest Share • Top 10 Eligible
+                    </div>
+                  </div>
+                </div>
+
+                <div class="neo-row">
+                  <div class="neo-row-left">
+                    <span class="check-circle">✓</span>
+                    <span>Total Campaign Reward Pool</span>
+                  </div>
+                  <span class="badge badge-ton">1,000 TON</span>
+                </div>
+                <div class="neo-row">
+                  <div class="neo-row-left">
+                    <span class="check-circle">✓</span>
+                    <span>Dedicated Top-10 Contest</span>
+                  </div>
+                  <span class="badge badge-ton">150 TON</span>
+                </div>
+                <div class="neo-row">
+                  <div class="neo-row-left">
+                    <span class="check-circle">✓</span>
+                    <span>Ranking Rule</span>
+                  </div>
+                  <span class="badge badge-ton">Qualified Only</span>
+                </div>
+
+                <p class="pool-explain">
+                  <strong>How the pools relate:</strong> 1,000 TON total campaign reward pool,
+                  including a dedicated 150 TON Top-10 Referrer Contest.
+                </p>
+
+                <h3 style="font-size: 12px; font-weight: 700; color: var(--muted); margin-top: 14px; text-transform: uppercase; letter-spacing: 0.04em">
+                  Configured Prize Split (Top 10 %)
+                </h3>
+                <div class="tier-grid">
+                  <div class="tier-box"><div class="tier-rank">#1</div><div class="tier-pct">25%</div></div>
+                  <div class="tier-box"><div class="tier-rank">#2</div><div class="tier-pct">18%</div></div>
+                  <div class="tier-box"><div class="tier-rank">#3</div><div class="tier-pct">13%</div></div>
+                  <div class="tier-box"><div class="tier-rank">#4</div><div class="tier-pct">10%</div></div>
+                  <div class="tier-box"><div class="tier-rank">#5</div><div class="tier-pct">8%</div></div>
+                  <div class="tier-box"><div class="tier-rank">#6</div><div class="tier-pct">7%</div></div>
+                  <div class="tier-box"><div class="tier-rank">#7</div><div class="tier-pct">6%</div></div>
+                  <div class="tier-box"><div class="tier-rank">#8</div><div class="tier-pct">5%</div></div>
+                  <div class="tier-box"><div class="tier-rank">#9</div><div class="tier-pct">4%</div></div>
+                  <div class="tier-box"><div class="tier-rank">#10</div><div class="tier-pct">4%</div></div>
+                </div>
+              </div>
+
+              <div class="neo-callout">
+                <strong>Transparency Notice:</strong> Displayed reward pools are configurable
+                targets and are <em>not</em> proof of on-chain deposits. Contest prizes and
+                withdrawals require manual admin approval and an enforced external transaction
+                reference.
+              </div>
+            </div>
+
+            <div class="right-stack">
+              <div class="lb-card">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 12px">
+                  <div>
+                    <h2 style="font-size: 20px; font-weight: 800">Live Qualified Leaderboard</h2>
+                    <p style="font-size: 12.5px; color: var(--muted)">
+                      Real-time standings based strictly on qualified referrals.
+                    </p>
+                  </div>
+                  <span class="badge badge-green">● Live Campaign Stats</span>
+                </div>
+                <div id="lbl">
+                  <div class="lb-empty">
+                    <p>
+                      Leaderboard opens as soon as the first referrals qualify — claim an early
+                      top-10 spot now.
+                    </p>
+                    <a href="${botUrlEsc}"${botTargetAttr} class="btn btn-ton" style="padding: 8px 16px; font-size: 12.5px">
+                      Start Referring →
+                    </a>
+                  </div>
+                </div>
+                <div style="margin-top: 14px; display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); gap: 8px; flex-wrap: wrap">
+                  <span id="lbq">Early Access Open</span>
+                  <a href="${botUrlEsc}"${botTargetAttr} style="color: var(--ton-dark); font-weight: 700; text-decoration: none">
+                    Climb the board →
+                  </a>
+                </div>
+              </div>
+
+              <div class="payout-card">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px">
+                  <h3 style="font-size: 17px; font-weight: 800">How Prizes Are Paid</h3>
+                  <span class="badge badge-neutral">Manual Review</span>
+                </div>
+                <div class="payout-steps">
+                  <div class="payout-step">
+                    <span class="payout-num">1</span>
+                    <div><strong>Automatic TON Wallet Validation:</strong> Submit your TON address in the bot (checked before saving).</div>
+                  </div>
+                  <div class="payout-step">
+                    <span class="payout-num">2</span>
+                    <div><strong>Protected Payout Reservation:</strong> Requested funds are held safely so your balance can never be double-spent.</div>
+                  </div>
+                  <div class="payout-step">
+                    <span class="payout-num">3</span>
+                    <div><strong>Admin Verification &amp; Delivery:</strong> After review, payouts are sent manually to your TON wallet with an enforced external transaction reference.</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4-Column Rates -->
+        <section class="block reveal" id="rewards">
+          <div class="sec-head">
+            <div>
+              <h2>Rewards &amp; Payout Rules</h2>
+              <p>Clear reward rates designed for fair participation and sustainable distribution.</p>
+            </div>
+            <a href="#faq" class="btn btn-outline">Read Full FAQ →</a>
+          </div>
+
+          <div class="price-grid">
+            <div class="p-card featured">
+              <div>
+                <div class="p-top">
+                  <span class="p-name">Referral Bonus</span>
+                  <span class="badge badge-ton">TOP EARN</span>
+                </div>
+                <div class="p-price">${initialRef} <span>TON / ref</span></div>
+                <ul class="p-list">
+                  <li>• Qualified referrals only</li>
+                  <li>• Self-referral blocked</li>
+                  <li>• Safe one-time credit</li>
+                </ul>
+              </div>
+              <a href="${botUrlEsc}"${botTargetAttr} class="btn btn-ton" style="width: 100%">
+                Get Link →
+              </a>
+            </div>
+
+            <div class="p-card">
+              <div>
+                <div class="p-top">
+                  <span class="p-name">Welcome Reward</span>
+                  <span class="badge badge-green">ONCE</span>
+                </div>
+                <div class="p-price">${initialWelcome} <span>TON once</span></div>
+                <ul class="p-list">
+                  <li>• Credited on /start</li>
+                  <li>• Safe one-time registration</li>
+                  <li>• Exact balance tracking</li>
+                </ul>
+              </div>
+              <a href="${botUrlEsc}"${botTargetAttr} class="btn btn-outline" style="width: 100%">
+                Claim /start →
+              </a>
+            </div>
+
+            <div class="p-card">
+              <div>
+                <div class="p-top">
+                  <span class="p-name">Min Withdrawal</span>
+                  <span class="badge badge-dark">MANUAL</span>
+                </div>
+                <div class="p-price">${initialMin} <span>TON min</span></div>
+                <ul class="p-list">
+                  <li>• Protected payout reservation</li>
+                  <li>• Automatic TON wallet validation</li>
+                  <li>• Real Tx Ref required</li>
+                </ul>
+              </div>
+              <a href="${botUrlEsc}"${botTargetAttr} class="btn btn-outline" style="width: 100%">
+                Check Status in Bot →
+              </a>
+            </div>
+
+            <div class="p-card">
+              <div>
+                <div class="p-top">
+                  <span class="p-name">Total Pool</span>
+                  <span class="badge badge-self">TARGET</span>
+                </div>
+                <div class="p-price">1,000 <span>TON cap</span></div>
+                <ul class="p-list">
+                  <li>• Includes 150 TON contest</li>
+                  <li>• Not proof of deposit</li>
+                  <li>• Verified only by admin</li>
+                </ul>
+              </div>
+              <a href="#leaderboard" class="btn btn-outline" style="width: 100%">
+                View Contest →
+              </a>
+            </div>
+          </div>
+        </section>
+
+        <!-- Categorized Balanced Task Grids (No Orphan Cards) -->
+        <section class="block reveal" id="tasks">
+          <div class="sec-head">
+            <div>
+              <h2>Active Campaign Tasks</h2>
+              <p>Every task clearly states how it is verified and its qualification purpose.</p>
+            </div>
+            <a href="${botUrlEsc}"${botTargetAttr} class="btn btn-ton">Verify in Bot →</a>
+          </div>
+
+          <h3 class="task-group-title">
+            <span>Telegram Channel Tasks</span>
+            <span class="badge badge-ton">Instant Telegram Verification</span>
+          </h3>
+          <div class="task-grid-tg">
+            <a class="t-card" href="https://t.me/golden_age_MD" target="_blank" rel="noopener noreferrer">
+              <div class="t-left">
+                <span class="t-icon tg"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.8 4.6c.3-.9-.5-1.7-1.4-1.4L2.9 9.9c-1 .4-.9 1.8.1 2.1l4.5 1.4 1.7 5.3c.3.9 1.4 1.1 2 .4l2.5-2.5 4.6 3.4c.8.6 1.9.1 2.1-.8L21.8 4.6ZM9.3 13.1l8.6-5.4c.2-.1.4.2.2.3l-7.1 6.4-.3 3.2-1.4-4.5Z"/></svg></span>
+                <div style="min-width:0">
+                  <div class="t-title">@golden_age_MD</div>
+                  <div class="t-sub">Required to Qualify • Instant Check</div>
+                </div>
+              </div>
+              <span class="badge badge-ton">TG Verify</span>
+            </a>
+            <a class="t-card" href="https://t.me/crypyooooo" target="_blank" rel="noopener noreferrer">
+              <div class="t-left">
+                <span class="t-icon tg"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.8 4.6c.3-.9-.5-1.7-1.4-1.4L2.9 9.9c-1 .4-.9 1.8.1 2.1l4.5 1.4 1.7 5.3c.3.9 1.4 1.1 2 .4l2.5-2.5 4.6 3.4c.8.6 1.9.1 2.1-.8L21.8 4.6ZM9.3 13.1l8.6-5.4c.2-.1.4.2.2.3l-7.1 6.4-.3 3.2-1.4-4.5Z"/></svg></span>
+                <div style="min-width:0">
+                  <div class="t-title">@crypyooooo</div>
+                  <div class="t-sub">Required to Qualify • Instant Check</div>
+                </div>
+              </div>
+              <span class="badge badge-ton">TG Verify</span>
+            </a>
+            <a class="t-card" href="https://t.me/AirdropsBrotherOfficial" target="_blank" rel="noopener noreferrer">
+              <div class="t-left">
+                <span class="t-icon tg"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.8 4.6c.3-.9-.5-1.7-1.4-1.4L2.9 9.9c-1 .4-.9 1.8.1 2.1l4.5 1.4 1.7 5.3c.3.9 1.4 1.1 2 .4l2.5-2.5 4.6 3.4c.8.6 1.9.1 2.1-.8L21.8 4.6ZM9.3 13.1l8.6-5.4c.2-.1.4.2.2.3l-7.1 6.4-.3 3.2-1.4-4.5Z"/></svg></span>
+                <div style="min-width:0">
+                  <div class="t-title">@AirdropsBrotherOfficial</div>
+                  <div class="t-sub">Required to Qualify • Instant Check</div>
+                </div>
+              </div>
+              <span class="badge badge-ton">TG Verify</span>
+            </a>
+            <a class="t-card" href="https://t.me/PayoutsHelper" target="_blank" rel="noopener noreferrer">
+              <div class="t-left">
+                <span class="t-icon tg"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.8 4.6c.3-.9-.5-1.7-1.4-1.4L2.9 9.9c-1 .4-.9 1.8.1 2.1l4.5 1.4 1.7 5.3c.3.9 1.4 1.1 2 .4l2.5-2.5 4.6 3.4c.8.6 1.9.1 2.1-.8L21.8 4.6ZM9.3 13.1l8.6-5.4c.2-.1.4.2.2.3l-7.1 6.4-.3 3.2-1.4-4.5Z"/></svg></span>
+                <div style="min-width:0">
+                  <div class="t-title">@PayoutsHelper</div>
+                  <div class="t-sub">Required to Qualify • Instant Check</div>
+                </div>
+              </div>
+              <span class="badge badge-ton">TG Verify</span>
+            </a>
+          </div>
+
+          <h3 class="task-group-title" style="margin-top: 28px">
+            <span>X (Twitter) Follow Tasks</span>
+            <span class="badge badge-self">Self-Attested</span>
+          </h3>
+          <div class="task-grid-x">
+            <a class="t-card" href="https://x.com/5CentsToADollar" target="_blank" rel="noopener noreferrer">
+              <div class="t-left">
+                <span class="t-icon x"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></span>
+                <div style="min-width:0">
+                  <div class="t-title">@5CentsToADollar</div>
+                  <div class="t-sub">Required to Qualify • Follow</div>
+                </div>
+              </div>
+              <span class="badge badge-self">Self-Attest</span>
+            </a>
+            <a class="t-card" href="https://x.com/TigerGroup_UAE" target="_blank" rel="noopener noreferrer">
+              <div class="t-left">
+                <span class="t-icon x"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></span>
+                <div style="min-width:0">
+                  <div class="t-title">@TigerGroup_UAE</div>
+                  <div class="t-sub">Required to Qualify • Follow</div>
+                </div>
+              </div>
+              <span class="badge badge-self">Self-Attest</span>
+            </a>
+            <a class="t-card" href="https://x.com/SatsumeOfficial" target="_blank" rel="noopener noreferrer">
+              <div class="t-left">
+                <span class="t-icon x"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></span>
+                <div style="min-width:0">
+                  <div class="t-title">@SatsumeOfficial</div>
+                  <div class="t-sub">Required to Qualify • Follow</div>
+                </div>
+              </div>
+              <span class="badge badge-self">Self-Attest</span>
+            </a>
+          </div>
+        </section>
+
+        <!-- FAQ Section -->
+        <section class="block reveal" id="faq">
+          <div class="sec-head">
+            <div>
+              <h2>Frequently Asked Questions</h2>
+              <p>Everything you need to know about qualification, balances, and payouts.</p>
+            </div>
+          </div>
+          <div class="faq-list">
+            <details class="faq-item" open>
+              <summary>Are withdrawals instant?</summary>
+              <p>
+                No. Every withdrawal request enters <strong>PENDING</strong> status with a
+                protected payout reservation so your balance cannot be double-spent. An admin
+                manually reviews each request and records an enforced external transaction reference
+                before marking it <strong>PAID</strong>.
+              </p>
+            </details>
+            <details class="faq-item">
+              <summary>How do the 1,000 TON campaign pool and 150 TON contest work?</summary>
+              <p>
+                The total campaign reward pool is 1,000 TON, including a dedicated 150 TON Top-10
+                Referrer Contest. Both figures are configurable campaign display targets — not proof
+                of on-chain deposits — until explicitly verified by an administrator.
+              </p>
+            </details>
+            <details class="faq-item">
+              <summary>Why do some tasks say "Self-Attest"?</summary>
+              <p>
+                Telegram channel joins use instant Telegram verification when bot permissions allow.
+                X (Twitter) follow tasks are honestly recorded via user self-attestation unless an
+                official X verification API is integrated.
+              </p>
+            </details>
+            <details class="faq-item">
+              <summary>How do I check my payout status?</summary>
+              <p>
+                Open the Telegram bot and tap <strong>Withdraw</strong> or
+                <strong>My Balance</strong> to see your latest request status and recorded
+                transaction reference.
+              </p>
+            </details>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <div class="footer-grid">
+          <div>
+            <a href="/" class="footer-brand">
+              <span class="brand-mark" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M12 20.4L4.6 7.5C4.05 6.65 4.74 5.5 5.83 5.5H18.17C19.26 5.5 19.95 6.65 19.4 7.6L12 20.4Z"
+                    stroke="#FFFFFF"
+                    stroke-width="2.1"
+                    stroke-linejoin="round"
+                  />
+                  <path d="M12 5.5V20.4" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="round" />
+                </svg>
+              </span>
+              Dtonpay
+            </a>
+            <p class="footer-desc">
+              Transparent TON &amp; Telegram Refer &amp; Earn reward program with exact balance
+              tracking and manual payout review.
+            </p>
+          </div>
+          <div class="footer-col">
+            <h3>Program &amp; Legal</h3>
+            <ul class="footer-links">
+              <li><a href="#faq">FAQ</a></li>
+              <li><a href="/privacy">Privacy Policy</a></li>
+              <li><a href="/terms">Terms of Service</a></li>
+            </ul>
+          </div>
+          <div class="footer-col">
+            <h3>Community &amp; Support</h3>
+            <ul class="footer-links">
+              <li><a href="${supportUrlEsc}"${supportTargetAttr}>Official Telegram Channel / Support</a></li>
+              <li><a href="${botUrlEsc}"${botTargetAttr}>Open Telegram Bot</a></li>
+              <li><a href="#tasks">Active Tasks</a></li>
+            </ul>
+          </div>
+        </div>
+        <div class="footer-bottom">
+          <div>&copy; ${year} Dtonpay. All rights reserved.</div>
+          <div>Manual admin payout processing &bull; Transparent reward rules</div>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Mobile-only docked bottom CTA -->
+    <div class="mobile-cta-dock">
+      <a href="${botUrlEsc}"${botTargetAttr} class="btn btn-ton">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M21.8 4.6c.3-.9-.5-1.7-1.4-1.4L2.9 9.9c-1 .4-.9 1.8.1 2.1l4.5 1.4 1.7 5.3c.3.9 1.4 1.1 2 .4l2.5-2.5 4.6 3.4c.8.6 1.9.1 2.1-.8L21.8 4.6ZM9.3 13.1l8.6-5.4c.2-.1.4.2.2.3l-7.1 6.4-.3 3.2-1.4-4.5Z"/>
+        </svg>
+        Open Telegram Bot
+      </a>
+    </div>
+
+    <script>
+      window.__DTONPAY_CONFIG__ = ${JSON.stringify({
+        botUsername: cfg.botUsername,
+        botUrl: cfg.botUrl,
+      })};
+
+      // Scroll-triggered reveal animations
+      const obs = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((e) => {
+            if (e.isIntersecting) {
+              e.target.classList.add('visible');
+              obs.unobserve(e.target);
+            }
+          });
+        },
+        { threshold: 0.1 },
+      );
+      document.querySelectorAll('.reveal').forEach((el) => obs.observe(el));
+
+      // Interactive Hero Stage Switcher
+      const stages = {
+        start: {
+          tag: '● SAFE ONE-TIME REGISTRATION',
+          title: 'Welcome Bonus on Start',
+          desc: 'One-time welcome credit & your personal referral link',
+          val: '+${initialWelcome} TON',
+        },
+        refer: {
+          tag: '● REFER & EARN • QUALIFIED',
+          title: 'Qualified Referral Credit',
+          desc: 'Awarded once after your friend completes 1 task',
+          val: '+${initialRef} TON',
+        },
+        withdraw: {
+          tag: '● PAYOUT • MANUAL REVIEW',
+          title: 'Protected Payout Reservation',
+          desc: 'Automatic TON wallet validation + enforced Tx Ref',
+          val: 'PENDING → PAID',
+        },
+      };
+      document.querySelectorAll('.s-pill').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.s-pill').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          const d = stages[btn.dataset.stage];
+          document.getElementById('stageTag').textContent = d.tag;
+          document.getElementById('stageTitle').textContent = d.title;
+          document.getElementById('stageDesc').textContent = d.desc;
+          document.getElementById('stageVal').textContent = d.val;
+        });
+      });
+
+      // Exact BigInt Reward Calculator
+      const rs = document.getElementById('rs');
+      const rc = document.getElementById('rc');
+      const wt = document.getElementById('wt');
+      const ct = document.getElementById('ct');
+      const cn = document.getElementById('cn');
+      const fmtTon = (n) => {
+        const w = n / 1_000_000_000n;
+        const f = (n % 1_000_000_000n).toString().padStart(9, '0').replace(/0+$/, '');
+        return w + (f ? '.' + f : '') + ' TON';
+      };
+      const upd = () => {
+        const r = BigInt(rs.value);
+        const t = (wt.checked ? 3_000_000n : 0n) + r * 5_000_000n;
+        rc.textContent = r.toString();
+        ct.textContent = fmtTon(t);
+        cn.textContent = t.toLocaleString('en-US') + ' nanoTON';
+      };
+      rs.addEventListener('input', upd);
+      wt.addEventListener('change', upd);
+      upd();
+
+      // Referral Link Preview & Copy
+      const rci = document.getElementById('rci');
+      const rpv = document.getElementById('rpv');
+      const cpb = document.getElementById('cpb');
+      const botUser = (window.__DTONPAY_CONFIG__ && window.__DTONPAY_CONFIG__.botUsername) || '';
+      const buildInviteLink = () => {
+        const code = (rci.value || 'YOURCODE').replace(/[^A-Za-z0-9_]/g, '').toUpperCase() || 'YOURCODE';
+        return botUser ? 'https://t.me/' + botUser + '?start=ref_' + code : '';
+      };
+      const syncPreview = () => {
+        const link = buildInviteLink();
+        rpv.textContent = link || 'Configure TELEGRAM_BOT_USERNAME to generate live invite links';
+      };
+      rci.addEventListener('input', syncPreview);
+      cpb.addEventListener('click', async () => {
+        const link = buildInviteLink();
+        if (!link) {
+          syncPreview();
+          return;
+        }
+        try {
+          await navigator.clipboard.writeText(link);
+          cpb.textContent = '✓ Copied!';
+          setTimeout(() => {
+            cpb.textContent = 'Copy Link';
+          }, 1500);
+        } catch {
+          rpv.textContent = link;
+        }
+      });
+
+      // Live Campaign Stats Hydration (cold-start threshold aware)
+      fetch('/api/v1/public/stats')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => {
+          if (!j || !j.success) return;
+          const d = j.data;
+          if (d.campaign) {
+            document.getElementById('kpiWelcome').textContent = d.campaign.welcomeRewardTon + ' TON';
+            document.getElementById('kpiRef').textContent = d.campaign.referralRewardTon + ' TON';
+            document.getElementById('kpiMin').textContent = d.campaign.minWithdrawalTon + ' TON';
+          }
+          if (typeof d.totalUsers === 'number' && d.totalUsers >= 10) {
+            document.getElementById('kpiUsers').textContent = d.totalUsers.toString();
+            document.getElementById('kpiUsersLabel').textContent = 'Registered Users';
+          } else {
+            document.getElementById('kpiUsers').textContent = 'Early Access';
+            document.getElementById('kpiUsersLabel').textContent = 'Launch Cohort Live';
+          }
+          if (typeof d.qualifiedReferrals === 'number' && d.qualifiedReferrals > 0) {
+            document.getElementById('lbq').textContent =
+              'Qualified referrals: ' + d.qualifiedReferrals;
+          } else {
+            document.getElementById('lbq').textContent = 'Early Access Open';
+          }
+        })
+        .catch(() => {});
+
+      fetch('/api/v1/public/leaderboard')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => {
+          const box = document.getElementById('lbl');
+          if (!j || !j.success || !j.data || !j.data.items || !j.data.items.length) {
+            const ctaUrl = (window.__DTONPAY_CONFIG__ && window.__DTONPAY_CONFIG__.botUrl) || '#bot-setup';
+            box.innerHTML =
+              '<div class="lb-empty"><p>Leaderboard opens as soon as the first referrals qualify — claim an early top-10 spot now.</p><a href="' +
+              ctaUrl +
+              '" class="btn btn-ton" style="padding:8px 16px;font-size:12.5px">Start Referring →</a></div>';
+            return;
+          }
+          box.innerHTML = j.data.items
+            .map(
+              (i) =>
+                '<div class="lb-item"><div><strong>#' +
+                i.rank +
+                '</strong> &nbsp;' +
+                i.displayName +
+                '</div><span class="badge badge-ton">' +
+                i.qualifiedReferrals +
+                ' qualified</span></div>',
+            )
+            .join('');
+        })
+        .catch(() => {});
+    </script>
+  </body>
+</html>`;
+}
+
+function renderLegalPage(title, sections, env) {
+  const cfg = getBotConfig(env);
+  const year = new Date().getUTCFullYear();
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>${escapeHtml(title)} — Dtonpay</title>
+    <meta name="description" content="${escapeHtml(title)} for the Dtonpay TON &amp; Telegram Refer &amp; Earn program." />
+    <style>
+      *{box-sizing:border-box;margin:0;padding:0}
+      body{font-family:Inter,system-ui,-apple-system,sans-serif;background:#f7fafd;color:#071426;line-height:1.65;padding:32px 20px}
+      .wrap{max-width:780px;margin:0 auto;background:#fff;border:1.5px solid #d4e2ee;border-radius:18px;padding:32px}
+      h1{font-size:28px;margin-bottom:8px;letter-spacing:-.02em}
+      .meta{font-size:13px;color:#4b5d73;margin-bottom:22px}
+      h2{font-size:17px;margin:20px 0 8px}
+      p{font-size:14.5px;color:#334155;margin-bottom:10px}
+      a{color:#0077c2;font-weight:600;text-decoration:none}
+      .back{display:inline-block;margin-bottom:16px;font-size:13.5px}
+      footer{margin-top:26px;padding-top:16px;border-top:1px solid #d4e2ee;font-size:12.5px;color:#64748b}
+    </style>
+  </head>
+  <body>
+    <main class="wrap">
+      <a class="back" href="/">← Back to Dtonpay</a>
+      <h1>${escapeHtml(title)}</h1>
+      <div class="meta">Effective Date: ${year}-01-01 &bull; Dtonpay</div>
+      ${sections.map((s) => `<h2>${escapeHtml(s.h)}</h2><p>${escapeHtml(s.p)}</p>`).join('')}
+      <footer>
+        &copy; ${year} Dtonpay. All rights reserved. &bull;
+        <a href="/privacy">Privacy Policy</a> &bull;
+        <a href="/terms">Terms of Service</a>
+        ${cfg.supportConfigured ? ` &bull; <a href="${escapeHtml(cfg.supportUrl)}" target="_blank" rel="noopener noreferrer">Support</a>` : ''}
+      </footer>
+    </main>
+  </body>
+</html>`;
+}
+
+function renderAdminHtml() {
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dtonpay Admin Console</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      *{box-sizing:border-box;margin:0;padding:0}
+      html,body{overflow-x:clip}
+      body{font-family:Inter,system-ui,sans-serif;background:#F7FAFD;color:#071426;min-height:100vh}
+      h1,h2,.b{font-family:'Space Grotesk',Inter,sans-serif}
+      .w{max-width:1120px;margin:0 auto;padding:24px}
+      .c{background:#fff;border:1.5px solid #D4E2EE;border-radius:16px;padding:20px;margin-bottom:14px}
+      .neo{border:2.5px solid #071426;box-shadow:6px 6px 0 #0098EA;border-radius:20px}
+      .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+      .b{padding:9px 16px;border-radius:999px;border:1.5px solid #0077C2;background:linear-gradient(135deg,#2AABEE,#0088CC);color:#fff;font-weight:700;cursor:pointer;font-size:.84rem;text-decoration:none;display:inline-flex;align-items:center}
+      .bd{background:#071426;color:#fff;border-color:#071426}.bs{background:#fff;color:#071426;border-color:#B6CDE0}
+      .fg{display:grid;gap:6px;margin-bottom:12px}
+      .fl{font-size:13px;font-weight:600;color:#071426}
+      .pw-wrap{position:relative;display:flex;align-items:center}
+      input{padding:10px 12px;border:1.5px solid #D4E2EE;border-radius:10px;width:100%;font-size:.9rem;background:#fff;color:#071426}
+      input:focus{outline:none;border-color:#0098EA;box-shadow:0 0 0 3px rgba(0,152,234,.14)}
+      .pw-wrap input{padding-right:44px}
+      .pw-toggle{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:transparent;border:none;color:#4B5D73;cursor:pointer;padding:6px;border-radius:8px;display:grid;place-items:center}
+      .pw-toggle:hover{color:#071426;background:#EEF6FC}
+      table{width:100%;border-collapse:collapse;font-size:.85rem}
+      th{font-size:.72rem;text-transform:uppercase;color:#4B5D73;font-family:'IBM Plex Mono',monospace}
+      th,td{padding:11px;border-bottom:1px solid #D4E2EE;text-align:left}
+      .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+      .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;padding-bottom:14px;border-bottom:1px solid #D4E2EE;flex-wrap:wrap;gap:10px}
+      .er{background:#FEE2E2;border:1px solid #DC2626;color:#991B1B;padding:10px;border-radius:10px;margin-bottom:12px;font-size:.84rem}
+      .tbl-scroll{overflow-x:auto}
+    </style>
+  </head>
+  <body>
+    <div class="w" id="app">Loading...</div>
+    <script>
+      const app = document.getElementById('app');
+      let tab = 'summary', err = '';
+      async function api(p, o = {}) {
+        const tk = localStorage.getItem('dt_tk');
+        const r = await fetch('/api/v1' + p, {
+          ...o,
+          headers: { 'Content-Type': 'application/json', ...(tk ? { Authorization: 'Bearer ' + tk } : {}), ...(o.headers || {}) },
+        });
+        const j = await r.json();
+        if (!r.ok || !j.success) throw new Error(j.error?.message || 'Failed');
+        return j.data;
+      }
+      const eyeOpen = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+      const eyeOff = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>';
+      function login() {
+        app.innerHTML =
+          '<main class="c neo" style="max-width:420px;margin:72px auto;padding:28px">' +
+            '<div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">' +
+              '<span style="width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#2AABEE,#0088CC);color:#fff;display:grid;place-items:center">' +
+                '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 20.4L4.6 7.5C4.05 6.65 4.74 5.5 5.83 5.5H18.17C19.26 5.5 19.95 6.65 19.4 7.6L12 20.4Z" stroke="#fff" stroke-width="2.1" stroke-linejoin="round"/><path d="M12 5.5V20.4" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/></svg>' +
+              '</span>' +
+              '<h1>Dtonpay Admin</h1>' +
+            '</div>' +
+            '<p style="font-size:.84rem;color:#4B5D73;margin-bottom:18px">Protected campaign management console</p>' +
+            (err ? '<div class="er" role="alert">' + err + '</div>' : '') +
+            '<form id="lf">' +
+              '<div class="fg">' +
+                '<label class="fl" for="admin-email">Admin email</label>' +
+                '<input id="admin-email" name="email" type="email" autocomplete="username" placeholder="you@example.com" required />' +
+              '</div>' +
+              '<div class="fg">' +
+                '<label class="fl" for="admin-password">Password</label>' +
+                '<div class="pw-wrap">' +
+                  '<input id="admin-password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required />' +
+                  '<button type="button" id="pwToggle" class="pw-toggle" aria-label="Toggle password visibility" aria-pressed="false">' + eyeOpen + '</button>' +
+                '</div>' +
+              '</div>' +
+              '<button class="b" style="width:100%;justify-content:center;padding:12px;margin-top:6px" type="submit">Sign In →</button>' +
+            '</form>' +
+            '<p style="margin-top:16px;font-size:.8rem"><a href="/" style="color:#0077C2;font-weight:600;text-decoration:none">← Back to Dtonpay</a></p>' +
+          '</main>';
+        const pwInput = document.getElementById('admin-password');
+        const pwToggle = document.getElementById('pwToggle');
+        pwToggle.onclick = () => {
+          const showing = pwInput.type === 'text';
+          pwInput.type = showing ? 'password' : 'text';
+          pwToggle.setAttribute('aria-pressed', String(!showing));
+          pwToggle.innerHTML = showing ? eyeOpen : eyeOff;
+        };
+        document.getElementById('lf').onsubmit = async (e) => {
+          e.preventDefault();
+          err = '';
+          try {
+            const d = await api('/auth/login', {
+              method: 'POST',
+              body: JSON.stringify({ email: e.target.email.value, password: e.target.password.value }),
+            });
+            localStorage.setItem('dt_tk', d.token);
+            load();
+          } catch (x) {
+            err = x.message;
+            login();
+          }
+        };
+      }
+      async function load() {
+        try {
+          const { admin } = await api('/auth/me');
+          let body = '';
+          if (tab === 'summary') {
+            const d = await api('/admin/summary');
+            const m = d.metrics;
+            body =
+              '<div class="g">' +
+              [['Users', m.totalUsers], ['Qualified Refs', m.qualifiedReferrals], ['Credited', m.totalRewardsCreditedTon + ' TON'], ['Pending WD', m.pendingWithdrawals], ['Approved WD', m.approvedWithdrawals], ['Paid WD', m.paidWithdrawals], ['Active Tasks', m.activeTasks], ['Contest', m.contestStatus]]
+                .map((x) => '<div class="c"><div style="font-size:.72rem;color:#4B5D73;font-family:IBM Plex Mono,monospace;text-transform:uppercase">' + x[0] + '</div><div style="font-family:Space Grotesk,sans-serif;font-size:1.4rem;font-weight:800;margin-top:4px">' + x[1] + '</div></div>')
+                .join('') +
+              '</div><div class="c" style="background:#E6F5FE;border-color:#0098EA;font-size:.86rem"><strong>Transparency:</strong> Display pool ' + d.campaign.displayRewardPoolTon + ' TON (Verified: ' + d.campaign.isPoolFundingVerified + '). All payouts require manual admin processing.</div>';
+          } else if (tab === 'tasks') {
+            const d = await api('/admin/tasks');
+            body = '<div class="c tbl-scroll"><table><tr><th>Title</th><th>Type</th><th>Verification</th><th>Reward</th></tr>' + d.items.map((t) => '<tr><td><strong>' + t.title + '</strong></td><td>' + t.type + '</td><td>' + t.verificationMethod + '</td><td>' + t.rewardTon + ' TON</td></tr>').join('') + '</table></div>';
+          } else if (tab === 'users') {
+            const d = await api('/admin/users');
+            body = '<div class="c tbl-scroll"><table><tr><th>User</th><th>Telegram ID</th><th>Available</th><th>Status</th></tr>' + (d.items.length ? d.items.map((u) => '<tr><td>' + (u.username ? '@' + u.username : u.firstName || u.referralCode) + '</td><td>' + u.telegramId + '</td><td>' + u.balance.availableTon + ' TON</td><td>' + u.status + '</td></tr>').join('') : '<tr><td colspan="4">No users yet.</td></tr>') + '</table></div>';
+          } else if (tab === 'withdrawals') {
+            const d = await api('/admin/withdrawals');
+            body = '<div class="c tbl-scroll"><table><tr><th>User</th><th>Amount</th><th>Wallet</th><th>Status</th></tr>' + (d.items.length ? d.items.map((w) => '<tr><td>' + (w.user.username ? '@' + w.user.username : w.user.telegramId) + '</td><td>' + w.amountTon + ' TON</td><td style="font-family:monospace">' + w.walletAddress + '</td><td>' + w.status + '</td></tr>').join('') : '<tr><td colspan="4">No withdrawals yet.</td></tr>') + '</table></div>';
+          } else if (tab === 'settings') {
+            const d = await api('/admin/settings');
+            body = '<div class="c"><pre style="font-size:.78rem;overflow:auto;font-family:IBM Plex Mono,monospace">' + JSON.stringify(d.settings, null, 2) + '</pre></div>';
+          }
+          app.innerHTML =
+            '<div class="top"><div><h1>Dtonpay Admin</h1><span style="font-size:.8rem;color:#4B5D73;font-family:IBM Plex Mono,monospace">' + admin.email + ' • ' + admin.role + '</span></div><div style="display:flex;gap:8px"><a class="b bs" href="/">Landing</a><button class="b bd" id="lo">Logout</button></div></div>' +
+            '<div class="tabs">' + ['summary', 'users', 'tasks', 'withdrawals', 'settings'].map((t) => '<button class="b ' + (tab === t ? '' : 'bs') + '" data-t="' + t + '">' + t.toUpperCase() + '</button>').join('') + '</div>' + body;
+          document.getElementById('lo').onclick = async () => {
+            await api('/auth/logout', { method: 'POST' }).catch(() => {});
+            localStorage.removeItem('dt_tk');
+            login();
+          };
+          app.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { tab = b.dataset.t; load(); }));
+        } catch {
+          login();
+        }
+      }
+      load();
+    </script>
+  </body>
+</html>`;
+}
+
 // ---------- Main Fetch Router ----------
 export default {
   async fetch(req, env) {
@@ -779,60 +3229,136 @@ export default {
     const db = env.DB;
 
     try {
-      // Static HTML Pages
+      // Landing & Legal pages
       if (method === 'GET' && (path === '/' || path === '/landing')) {
-        return new Response(LANDING_HTML, {
-          headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300' },
+        let stats = null;
+        try {
+          const [s, uc] = await Promise.all([
+            getSettings(db),
+            db.prepare('SELECT COUNT(*) AS c FROM users').first(),
+          ]);
+          stats = {
+            welcomeRewardTon: nanoToTon(s.welcome_reward_nano),
+            referralRewardTon: nanoToTon(s.referral_reward_nano),
+            minWithdrawalTon: nanoToTon(s.min_withdrawal_nano),
+            totalUsers: Number(uc?.c ?? 0),
+          };
+        } catch {
+          stats = null;
+        }
+        return new Response(renderLandingHtml(env, stats), {
+          headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=60' },
         });
       }
+
+      if (method === 'GET' && path === '/privacy') {
+        return new Response(
+          renderLegalPage(
+            'Privacy Policy',
+            [
+              {
+                h: '1. Information We Store',
+                p: 'When you interact with the Dtonpay Telegram bot, we store your Telegram user ID, optional username and first name, referral attribution, task completion records, reward balance entries, and any TON wallet address you submit for a withdrawal request.',
+              },
+              {
+                h: '2. How We Use Information',
+                p: 'Data is used solely to operate the Refer & Earn campaign, verify task completion, prevent duplicate or self-referral abuse, calculate leaderboard rankings, and process manual withdrawal requests.',
+              },
+              {
+                h: '3. Private Data Protection',
+                p: 'We never request wallet seed phrases or private keys, and we never publish private Telegram IDs or wallet addresses on public leaderboards.',
+              },
+            ],
+            env,
+          ),
+          { headers: { 'Content-Type': 'text/html; charset=utf-8' } },
+        );
+      }
+
+      if (method === 'GET' && path === '/terms') {
+        return new Response(
+          renderLegalPage(
+            'Terms of Service',
+            [
+              {
+                h: '1. Eligibility & Fair Play',
+                p: 'One Telegram account per person. Self-referrals, automated farming, and duplicate task claims are prohibited and may be disqualified during manual review.',
+              },
+              {
+                h: '2. Campaign Display Pools',
+                p: 'The displayed 1,000 TON campaign pool and 150 TON Top-10 Referrer Contest pool are configurable campaign targets and are not proof of on-chain deposits.',
+              },
+              {
+                h: '3. Manual Payout Processing',
+                p: 'Withdrawals are not instant. Every payout request is manually reviewed by an administrator and requires an enforced external transaction reference before being marked PAID.',
+              },
+            ],
+            env,
+          ),
+          { headers: { 'Content-Type': 'text/html; charset=utf-8' } },
+        );
+      }
+
       if (method === 'GET' && path === '/admin') {
-        return new Response(ADMIN_HTML, {
+        return new Response(renderAdminHtml(), {
           headers: { 'Content-Type': 'text/html; charset=utf-8', 'X-Frame-Options': 'DENY' },
         });
       }
 
-      // Health check (real D1 ping)
+      // Hardened /health endpoint
       if (method === 'GET' && path === '/health') {
-        let dbStatus = 'ok';
+        let dbOk = true;
         try {
           await db.prepare('SELECT 1 AS ok').first();
         } catch {
-          dbStatus = 'unavailable';
+          dbOk = false;
         }
+        const authorized = await isHealthAuthorized(req, env);
+        if (!authorized) {
+          return jsonRes({ status: dbOk ? 'ok' : 'error' }, dbOk ? 200 : 503);
+        }
+        const botCfg = getBotConfig(env);
         return jsonRes(
           {
-            success: dbStatus === 'ok',
+            status: dbOk ? 'ok' : 'error',
             service: 'dtonpay-cloudflare-worker',
-            database: dbStatus,
-            telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN),
+            database: dbOk ? 'ok' : 'unavailable',
+            telegramConfigured: botCfg.botConfigured,
             adminAuthConfigured: Boolean(getJwtSecret(env)),
-            phase: 'phase-1-manual-payouts-only',
             timestamp: nowIso(),
           },
-          dbStatus === 'ok' ? 200 : 503,
+          dbOk ? 200 : 503,
         );
       }
 
-      // OpenAPI spec
-      if (method === 'GET' && path === '/api/docs.json') {
-        return jsonRes(OPENAPI_SPEC);
-      }
-
-      // Public campaign summary (no private user data)
+      // Public campaign stats & leaderboard
       if (method === 'GET' && path === '/api/v1/public/stats') {
-        const s = await getSettings(db);
-        const taskCnt = await db.prepare('SELECT COUNT(*) AS c FROM tasks WHERE is_active = 1 AND is_archived = 0').first();
+        const [s, tc, uc, qc] = await Promise.all([
+          getSettings(db),
+          db.prepare('SELECT COUNT(*) AS c FROM tasks WHERE is_active = 1 AND is_archived = 0').first(),
+          db.prepare('SELECT COUNT(*) AS c FROM users').first(),
+          db.prepare("SELECT COUNT(*) AS c FROM referrals WHERE status = 'QUALIFIED'").first(),
+        ]);
         return ok({
           campaign: formatSettings(s),
-          activeTasks: Number(taskCnt?.c ?? 0),
-          note: 'Display pool targets are not proof of on-chain funding. Payouts are manually reviewed.',
+          activeTasks: Number(tc?.c ?? 0),
+          totalUsers: Number(uc?.c ?? 0),
+          qualifiedReferrals: Number(qc?.c ?? 0),
+          note: 'Display pool targets are not proof of on-chain funding. Payouts are manual.',
+        });
+      }
+
+      if (method === 'GET' && path === '/api/v1/public/leaderboard') {
+        return ok({
+          items: await getLeaderboard(db, 10),
+          note: 'Ranked strictly by qualified referrals.',
         });
       }
 
       // Telegram Webhook
       if (method === 'POST' && path === '/telegram/webhook') {
         if (!env.TELEGRAM_BOT_TOKEN) {
-          return fail('BOT_NOT_CONFIGURED', 'TELEGRAM_BOT_TOKEN secret is not configured on this Worker yet.', 503);
+          return fail('BOT_NOT_CONFIGURED', 'TELEGRAM_BOT_TOKEN secret is not configured yet.', 503);
         }
         if (env.TELEGRAM_WEBHOOK_SECRET) {
           const hdr = req.headers.get('X-Telegram-Bot-Api-Secret-Token') || '';
@@ -854,17 +3380,36 @@ export default {
         const password = String(body.password || '');
         if (!email || !password) return fail('VALIDATION_ERROR', 'Email and password are required.', 400);
 
-        const admin = await db.prepare('SELECT * FROM admin_users WHERE email = ? AND is_active = 1').bind(email).first();
+        const admin = await db
+          .prepare('SELECT * FROM admin_users WHERE email = ? AND is_active = 1')
+          .bind(email)
+          .first();
         if (!admin || !(await verifyPassword(password, admin.password_hash))) {
           return fail('UNAUTHORIZED', 'Invalid email or password.', 401);
         }
-        const token = await signJwt({ sub: admin.id, email: admin.email, name: admin.name, role: admin.role }, secret);
-        await db.prepare('UPDATE admin_users SET last_login_at = ?, updated_at = ? WHERE id = ?').bind(nowIso(), nowIso(), admin.id).run();
-        await recordAudit(db, admin.id, 'ADMIN_LOGIN', 'ADMIN_USER', admin.id, {}, req.headers.get('CF-Connecting-IP'));
+        const token = await signJwt(
+          { sub: admin.id, email: admin.email, name: admin.name, role: admin.role },
+          secret,
+        );
+        await db
+          .prepare('UPDATE admin_users SET last_login_at = ?, updated_at = ? WHERE id = ?')
+          .bind(nowIso(), nowIso(), admin.id)
+          .run();
+        await recordAudit(
+          db,
+          admin.id,
+          'ADMIN_LOGIN',
+          'ADMIN_USER',
+          admin.id,
+          {},
+          req.headers.get('CF-Connecting-IP'),
+        );
         return ok(
           { token, admin: { id: admin.id, email: admin.email, name: admin.name, role: admin.role } },
           200,
-          { 'Set-Cookie': `dtonpay_admin_session=${encodeURIComponent(token)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=43200` },
+          {
+            'Set-Cookie': `dtonpay_admin_session=${encodeURIComponent(token)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=43200`,
+          },
         );
       }
 
@@ -880,11 +3425,12 @@ export default {
         return ok({ admin: { id: admin.sub, email: admin.email, name: admin.name, role: admin.role } });
       }
 
-      // One-time admin bootstrap endpoint (requires INTERNAL_API_SECRET and only works if 0 admins exist)
       if (method === 'POST' && path === '/api/v1/internal/bootstrap-admin') {
         const expected = env.INTERNAL_API_SECRET;
         const provided = req.headers.get('x-internal-secret') || '';
-        if (!expected || !timingSafeEqualStr(provided, expected)) return fail('UNAUTHORIZED', 'Invalid secret.', 401);
+        if (!expected || !timingSafeEqualStr(provided, expected)) {
+          return fail('UNAUTHORIZED', 'Invalid secret.', 401);
+        }
         const body = await req.json().catch(() => ({}));
         const email = String(body.email || '').trim().toLowerCase();
         const password = String(body.password || '');
@@ -897,7 +3443,9 @@ export default {
         const id = crypto.randomUUID();
         const ts = nowIso();
         await db
-          .prepare('INSERT INTO admin_users (id, email, password_hash, name, role, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)')
+          .prepare(
+            'INSERT INTO admin_users (id, email, password_hash, name, role, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)',
+          )
           .bind(id, email, await hashPassword(password), name, 'SUPER_ADMIN', ts, ts)
           .run();
         return ok({ id, email, role: 'SUPER_ADMIN' }, 201);
@@ -1047,7 +3595,7 @@ export default {
           const target = action === 'approve' ? 'APPROVED' : action === 'reject' ? 'REJECTED' : 'PAID';
           const wd = await db.prepare('SELECT * FROM withdrawals WHERE id = ?').bind(wdId).first();
           if (!wd) return fail('NOT_FOUND', 'Withdrawal not found.', 404);
-          if (!(WD_TRANSITIONS[wd.status] || []).includes(target)) {
+          if (!(WD_TRANS[wd.status] || []).includes(target)) {
             return fail('CONFLICT', `Cannot transition from ${wd.status} to ${target}.`, 409);
           }
           const b = await req.json().catch(() => ({}));
@@ -1152,153 +3700,3 @@ export default {
     }
   },
 };
-
-const OPENAPI_SPEC = {
-  openapi: '3.0.3',
-  info: { title: 'Dtonpay TON Airdrop API (Cloudflare Workers + D1)', version: '1.0.0' },
-  paths: {
-    '/health': { get: { summary: 'Health & D1 readiness check' } },
-    '/api/v1/public/stats': { get: { summary: 'Public campaign display settings' } },
-    '/telegram/webhook': { post: { summary: 'Telegram Bot webhook endpoint' } },
-    '/api/v1/auth/login': { post: { summary: 'Admin login' } },
-    '/api/v1/admin/summary': { get: { summary: 'Dashboard metrics (SUPPORT+)' } },
-    '/api/v1/admin/users': { get: { summary: 'User list (SUPPORT+)' } },
-    '/api/v1/admin/tasks': { get: { summary: 'List tasks' }, post: { summary: 'Create task (ADMIN+)' } },
-    '/api/v1/admin/withdrawals': { get: { summary: 'List withdrawals' } },
-    '/api/v1/admin/settings': { get: { summary: 'Read settings' }, patch: { summary: 'Update settings (SUPER_ADMIN)' } },
-  },
-};
-
-const LANDING_HTML = `<!doctype html><html lang="en" class="scroll-smooth"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Dtonpay — Transparent TON Airdrop</title><style>
-:root{--bg:#060b14;--card:rgba(15,23,42,.75);--bd:rgba(148,163,184,.16);--tx:#f1f5f9;--mt:#94a3b8;--ton:#0098ea;--em:#10b981}
-*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:radial-gradient(ellipse 80% 50% at 50% -10%,rgba(0,152,234,.22),transparent 65%),var(--bg);color:var(--tx);line-height:1.6}
-.c{max-width:1080px;margin:0 auto;padding:0 22px}
-header{position:sticky;top:0;backdrop-filter:blur(12px);background:rgba(6,11,20,.8);border-bottom:1px solid var(--bd);z-index:20}
-nav{display:flex;justify-content:space-between;align-items:center;height:66px}
-.brand{font-weight:800;font-size:1.15rem;color:#fff;text-decoration:none;display:flex;gap:10px;align-items:center}
-.dot-logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,#00a3ff,#0066b3);display:grid;place-items:center;font-size:.85rem}
-.links{display:flex;gap:18px;align-items:center}.links a{color:var(--mt);text-decoration:none;font-size:.9rem;font-weight:500}.links a:hover{color:#fff}
-.btn{display:inline-flex;align-items:center;justify-content:center;padding:10px 18px;border-radius:10px;font-weight:600;text-decoration:none;font-size:.9rem;transition:.15s}
-.btn-p{background:linear-gradient(135deg,#00a3ff,#007ec4);color:#fff!important}.btn-s{border:1px solid var(--bd);color:#fff;background:rgba(255,255,255,.04)}
-.hero{padding:76px 0 48px;text-align:center}
-.pill{display:inline-block;padding:6px 14px;border-radius:999px;font-size:.76rem;font-weight:600;color:#7dd3fc;background:rgba(0,152,234,.12);border:1px solid rgba(0,152,234,.3);margin-bottom:20px}
-h1{font-size:clamp(2rem,5vw,3.5rem);font-weight:800;line-height:1.1;letter-spacing:-.03em;max-width:780px;margin:0 auto 18px}
-.grad{background:linear-gradient(135deg,#38bdf8,#0098ea,#34d399);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
-.sub{color:var(--mt);max-width:640px;margin:0 auto 28px;font-size:1.05rem}
-.cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
-.warn{max-width:760px;margin:30px auto 0;padding:12px 16px;border-radius:12px;background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.32);color:#fde68a;font-size:.84rem;text-align:left}
-.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:40px 0 64px}
-.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:20px}
-.lbl{font-size:.74rem;text-transform:uppercase;letter-spacing:.06em;color:var(--mt);font-weight:600}
-.val{font-size:1.55rem;font-weight:700;margin:6px 0 2px;font-family:ui-monospace,monospace}
-.sm{font-size:.75rem;color:#64748b}
-h2{font-size:1.9rem;text-align:center;margin-bottom:10px}.sec-p{text-align:center;color:var(--mt);margin-bottom:30px;font-size:.95rem}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:56px}
-.task{display:flex;justify-content:space-between;padding:11px 14px;border-radius:10px;background:rgba(6,11,20,.6);border:1px solid var(--bd);color:#fff;text-decoration:none;margin-top:9px;font-size:.88rem}
-.task:hover{border-color:rgba(0,152,234,.5)}
-.badge{font-size:.7rem;padding:3px 9px;border-radius:999px;font-weight:600}
-.b-blue{background:rgba(0,152,234,.15);color:#7dd3fc}.b-amb{background:rgba(245,158,11,.15);color:#fcd34d}
-.calc{display:grid;grid-template-columns:1.1fr .9fr;gap:20px;align-items:center;margin-bottom:56px}
-input[type=range]{width:100%;accent-color:var(--ton);margin:10px 0}
-footer{border-top:1px solid var(--bd);padding:26px 0;color:#64748b;font-size:.82rem;text-align:center}
-@media(max-width:860px){.grid4,.grid2,.calc{grid-template-columns:1fr}.links a:not(.btn){display:none}}
-</style></head><body>
-<header><div class="c"><nav><a class="brand" href="/"><span class="dot-logo">💎</span>Dtonpay</a>
-<div class="links"><a href="#tasks">Tasks</a><a href="#calc">Calculator</a><a href="/admin">Admin</a><a class="btn btn-p" href="#launch">Open Bot</a></div></nav></div></header>
-<main class="c">
-<section class="hero">
-<div class="pill">Live on Cloudflare Workers + D1 · Manual Admin Payouts</div>
-<h1>Earn <span class="grad">TON Rewards</span> with Transparent Rules</h1>
-<p class="sub">Complete Telegram &amp; social tasks, invite qualified friends, and track every nanoTON in an immutable ledger — zero hidden rules, no instant-payout hype.</p>
-<div class="cta" id="launch"><a class="btn btn-p" href="https://t.me/your_bot_username" target="_blank" rel="noopener">Launch Telegram Bot →</a><a class="btn btn-s" href="/admin">Admin Console</a><a class="btn btn-s" href="/health">API Health</a></div>
-<div class="warn"><strong>Transparency Notice:</strong> Displayed reward pools (1,000 TON campaign / 150 TON contest) are configurable display targets and are <em>not</em> proof of on-chain deposits. Withdrawals use <strong>manual admin processing</strong> and require a real external transaction reference before being marked PAID.</div>
-<div class="grid4">
-<div class="card"><div class="lbl">Welcome Reward</div><div class="val">0.003 TON</div><div class="sm">Once per eligible user</div></div>
-<div class="card"><div class="lbl">Referral Reward</div><div class="val">0.005 TON</div><div class="sm">Qualified referrals only</div></div>
-<div class="card"><div class="lbl">Min Withdrawal</div><div class="val">0.003 TON</div><div class="sm">Manual admin review</div></div>
-<div class="card"><div class="lbl">Display Pool</div><div class="val">1,000 TON</div><div class="sm">Target only · unverified</div></div>
-</div></section>
-<section id="calc"><h2>Interactive Reward Calculator</h2><p class="sec-p">Exact BigInt nanoTON arithmetic matching the backend ledger.</p>
-<div class="card calc"><div>
-<label style="font-weight:600">Qualified Referrals: <span id="rc" style="color:#38bdf8;font-family:monospace">10</span></label>
-<input type="range" id="rs" min="0" max="200" value="10"/>
-<label style="font-size:.9rem;display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="wt" checked/> Include welcome reward (0.003 TON)</label>
-</div><div style="background:rgba(6,11,20,.65);border:1px solid var(--bd);border-radius:12px;padding:18px">
-<div class="lbl">Estimated Total</div><div id="tot" style="font-size:1.9rem;font-weight:800;color:#34d399;font-family:monospace;margin:4px 0">0.053 TON</div>
-<div id="nano" class="sm" style="font-family:monospace">53,000,000 nanoTON</div></div></div></section>
-<section id="tasks"><h2>Initial Campaign Tasks</h2><p class="sec-p">Every task shows its honest verification method.</p>
-<div class="grid2">
-<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><strong>Telegram Channels</strong><span class="badge b-blue">getChatMember API</span></div>
-<a class="task" href="https://t.me/golden_age_MD" target="_blank" rel="noopener"><span>@golden_age_MD</span><span>↗</span></a>
-<a class="task" href="https://t.me/crypyooooo" target="_blank" rel="noopener"><span>@crypyooooo</span><span>↗</span></a>
-<a class="task" href="https://t.me/AirdropsBrotherOfficial" target="_blank" rel="noopener"><span>@AirdropsBrotherOfficial</span><span>↗</span></a>
-<a class="task" href="https://t.me/PayoutsHelper" target="_blank" rel="noopener"><span>@PayoutsHelper</span><span>↗</span></a></div>
-<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><strong>X (Twitter) Accounts</strong><span class="badge b-amb">Self-Attestation</span></div>
-<a class="task" href="https://x.com/5CentsToADollar" target="_blank" rel="noopener"><span>@5CentsToADollar</span><span>↗</span></a>
-<a class="task" href="https://x.com/TigerGroup_UAE" target="_blank" rel="noopener"><span>@TigerGroup_UAE</span><span>↗</span></a>
-<a class="task" href="https://x.com/SatsumeOfficial" target="_blank" rel="noopener"><span>@SatsumeOfficial</span><span>↗</span></a>
-<p class="sm" style="margin-top:10px">X tasks are honestly self-attested unless an official X verification API is configured.</p></div>
-</div></section>
-</main>
-<footer><div class="c">© 2026 Dtonpay · Cloudflare Workers + D1 · Phase 1 (Manual Admin Payouts Only)</div></footer>
-<script>
-const rs=document.getElementById('rs'),rc=document.getElementById('rc'),wt=document.getElementById('wt'),tot=document.getElementById('tot'),nano=document.getElementById('nano');
-const fmt=n=>{const w=n/1000000000n,f=(n%1000000000n).toString().padStart(9,'0').replace(/0+$/,'');return w+(f?'.'+f:'')+' TON'};
-const upd=()=>{const r=BigInt(rs.value),t=(wt.checked?3000000n:0n)+r*5000000n;rc.textContent=r;tot.textContent=fmt(t);nano.textContent=t.toLocaleString('en-US')+' nanoTON'};
-rs.oninput=upd;wt.onchange=upd;upd();
-</script></body></html>`;
-
-const ADMIN_HTML = `<!doctype html><html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>Dtonpay Admin Console</title><style>
-*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:system-ui,-apple-system,sans-serif;background:#f1f5f9;color:#0f172a;min-height:100vh}
-.wrap{max-width:1100px;margin:0 auto;padding:24px}
-.card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:18px;margin-bottom:16px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
-.btn{padding:8px 14px;border-radius:8px;border:none;background:#2563eb;color:#fff;font-weight:600;cursor:pointer;font-size:.85rem}
-.btn-s{background:#fff;color:#334155;border:1px solid #cbd5e1}.btn-d{background:#dc2626}
-input,select{padding:8px 11px;border:1px solid #cbd5e1;border-radius:8px;font-size:.88rem;width:100%}
-table{width:100%;border-collapse:collapse;font-size:.85rem}th,td{padding:10px;border-bottom:1px solid #e2e8f0;text-align:left}
-.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
-.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
-.err{background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;padding:10px;border-radius:8px;margin-bottom:12px;font-size:.85rem}
-</style></head><body><div class="wrap" id="app">Loading...</div><script>
-const app=document.getElementById('app');
-let tab='summary',err='';
-async function api(p,opt={}){
-  const tk=localStorage.getItem('dt_tk');
-  const r=await fetch('/api/v1'+p,{...opt,headers:{'Content-Type':'application/json',...(tk?{Authorization:'Bearer '+tk}:{}),...(opt.headers||{})}});
-  const j=await r.json();if(!r.ok||!j.success)throw new Error(j.error?.message||'Request failed');return j.data;
-}
-async function renderLogin(){
-  app.innerHTML='<div class="card" style="max-width:400px;margin:80px auto"><h2 style="margin-bottom:6px">Dtonpay Admin</h2><p style="font-size:.82rem;color:#64748b;margin-bottom:16px">Cloudflare Workers + D1 Console</p>'+(err?'<div class="err">'+err+'</div>':'')+'<form id="lf" style="display:grid;gap:10px"><input name="email" type="email" placeholder="Admin email" required/><input name="password" type="password" placeholder="Password" required/><button class="btn" type="submit">Sign In</button></form><p style="margin-top:14px;font-size:.78rem;color:#64748b"><a href="/">← Back to Landing Page</a></p></div>';
-  document.getElementById('lf').onsubmit=async e=>{e.preventDefault();err='';try{const d=await api('/auth/login',{method:'POST',body:JSON.stringify({email:e.target.email.value,password:e.target.password.value})});localStorage.setItem('dt_tk',d.token);load();}catch(x){err=x.message;renderLogin();}};
-}
-async function load(){
-  try{
-    const {admin}=await api('/auth/me');
-    let body='';
-    if(tab==='summary'){
-      const d=await api('/admin/summary');
-      const m=d.metrics;
-      body='<div class="grid">'+[['Users',m.totalUsers],['Qualified Refs',m.qualifiedReferrals],['Credited',m.totalRewardsCreditedTon+' TON'],['Pending WD',m.pendingWithdrawals],['Approved WD',m.approvedWithdrawals],['Paid WD',m.paidWithdrawals],['Active Tasks',m.activeTasks],['Contest',m.contestStatus]].map(x=>'<div class="card"><div style="font-size:.72rem;color:#64748b;text-transform:uppercase">'+x[0]+'</div><div style="font-size:1.35rem;font-weight:700;margin-top:4px">'+x[1]+'</div></div>').join('')+'</div><div class="card" style="font-size:.85rem"><strong>Transparency:</strong> Display pool '+d.campaign.displayRewardPoolTon+' TON (Verified: '+d.campaign.isPoolFundingVerified+'). All payouts are manual admin processing.</div>';
-    } else if(tab==='tasks'){
-      const d=await api('/admin/tasks');
-      body='<div class="card"><table><tr><th>Title</th><th>Type</th><th>Verification</th><th>Reward</th><th>Status</th></tr>'+d.items.map(t=>'<tr><td>'+t.title+'</td><td>'+t.type+'</td><td>'+t.verificationMethod+'</td><td>'+t.rewardTon+' TON</td><td>'+(t.isArchived?'ARCHIVED':t.isActive?'ACTIVE':'PAUSED')+'</td></tr>').join('')+'</table></div>';
-    } else if(tab==='users'){
-      const d=await api('/admin/users');
-      body='<div class="card"><table><tr><th>User</th><th>Telegram ID</th><th>Available</th><th>Status</th></tr>'+(d.items.length?d.items.map(u=>'<tr><td>'+(u.username?'@'+u.username:u.firstName||u.referralCode)+'</td><td>'+u.telegramId+'</td><td>'+u.balance.availableTon+' TON</td><td>'+u.status+'</td></tr>').join(''):'<tr><td colspan="4">No users registered yet.</td></tr>')+'</table></div>';
-    } else if(tab==='withdrawals'){
-      const d=await api('/admin/withdrawals');
-      body='<div class="card"><table><tr><th>User</th><th>Amount</th><th>Wallet</th><th>Status</th><th>Tx Ref</th></tr>'+(d.items.length?d.items.map(w=>'<tr><td>'+(w.user.username?'@'+w.user.username:w.user.telegramId)+'</td><td>'+w.amountTon+' TON</td><td style="font-family:monospace;font-size:.75rem">'+w.walletAddress+'</td><td>'+w.status+'</td><td>'+(w.txReference||'—')+'</td></tr>').join(''):'<tr><td colspan="5">No withdrawal requests yet.</td></tr>')+'</table></div>';
-    } else if(tab==='settings'){
-      const d=await api('/admin/settings');const s=d.settings;
-      body='<div class="card"><pre style="font-size:.8rem;overflow:auto">'+JSON.stringify(s,null,2)+'</pre></div>';
-    }
-    app.innerHTML='<div class="top"><div><h1>Dtonpay Admin</h1><span style="font-size:.8rem;color:#64748b">'+admin.email+' ('+admin.role+')</span></div><div style="display:flex;gap:8px"><a class="btn btn-s" href="/">Landing</a><button class="btn btn-s" id="lo">Logout</button></div></div><div class="tabs">'+['summary','users','tasks','withdrawals','settings'].map(t=>'<button class="btn '+(tab===t?'':'btn-s')+'" data-t="'+t+'">'+t.toUpperCase()+'</button>').join('')+'</div>'+(err?'<div class="err">'+err+'</div>':'')+body;
-    document.getElementById('lo').onclick=async()=>{await api('/auth/logout',{method:'POST'}).catch(()=>{});localStorage.removeItem('dt_tk');renderLogin();};
-    app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;load();});
-  }catch(x){renderLogin();}
-}
-load();
-</script></body></html>`;

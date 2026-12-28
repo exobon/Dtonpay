@@ -2,23 +2,33 @@
 
 This directory contains the zero-dependency Cloudflare Worker (`worker.mjs`) powering Dtonpay **without a VPS** on Cloudflare's free tier:
 
-- `/` — Responsive public landing page with BigInt reward calculator & honesty notices
-- `/admin` — Protected Web Admin Console (RBAC, PBKDF2 password hashing, HMAC-SHA256 JWT)
-- `/health` — Real D1 database health check
-- `/api/docs.json` — OpenAPI 3.0.3 spec
-- `/api/v1/public/stats` — Public campaign configuration & task count
+- `/` — Responsive TON-blue Refer & Earn landing page (with Reward Calculator, Link Preview, Live Leaderboard, FAQ, and categorized tasks)
+- `/privacy` — Lightweight Privacy Policy page
+- `/terms` — Lightweight Terms of Service page
+- `/admin` — Protected Web Admin Console (accessible by direct URL only; accessible labels + password show/hide toggle)
+- `/health` — Hardened health endpoint (returns `{ "status": "ok" }` publicly; detailed diagnostics require `Authorization: Bearer <HEALTH_TOKEN>` or a valid admin session)
+- `/api/v1/public/stats` — Public campaign configuration & counts (cold-start aware)
+- `/api/v1/public/leaderboard` — Public qualified referral leaderboard
 - `/api/v1/auth/*` & `/api/v1/admin/*` — Admin API backed by D1
-- `/telegram/webhook` — Native Telegram Bot webhook handler (requires `TELEGRAM_BOT_TOKEN` & `TELEGRAM_WEBHOOK_SECRET` secrets)
+- `/telegram/webhook` — Native Telegram Bot webhook handler
 
-## Required Worker Secrets (Set in Cloudflare Dashboard → Workers → Settings → Variables & Secrets)
+## Public Environment Variables (Cloudflare Dashboard → Workers → Settings → Variables)
 
-- `JWT_SECRET` (random 64-char hex string)
-- `INTERNAL_API_SECRET` (random 64-char hex string)
-- `TELEGRAM_BOT_TOKEN` (from `@BotFather`)
-- `TELEGRAM_BOT_USERNAME` (without `@`)
-- `TELEGRAM_WEBHOOK_SECRET` (random secret string)
+- `TELEGRAM_BOT_USERNAME` — Set to `[YOUR_BOT_USERNAME]` (without `@`). Wired dynamically into all CTAs, deep links, and the Reward Calculator preview. Zero hardcoded `your_bot_username` fallback is emitted.
+- `SUPPORT_LINK` — Set to `[YOUR_SUPPORT_LINK]` (full `https://t.me/...` URL for official channel / support in the footer).
+
+## Required Worker Secrets (`wrangler secret put <NAME>` or Cloudflare Dashboard)
+
+```bash
+wrangler secret put JWT_SECRET
+wrangler secret put INTERNAL_API_SECRET
+wrangler secret put TELEGRAM_BOT_TOKEN
+wrangler secret put TELEGRAM_WEBHOOK_SECRET
+wrangler secret put HEALTH_TOKEN   # optional bearer token for detailed GET /health diagnostics
+```
 
 ## D1 Database
 
-- Name: `dtonpay-db`
+- Config file: [wrangler.toml](wrangler.toml)
+- Database name: `dtonpay-db`
 - Binding: `DB`

@@ -1,0 +1,21 @@
+name = "dtonpay"
+main = "worker.mjs"
+compatibility_date = "2026-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "dtonpay-db"
+database_id = "cd4cd456-db1a-49f2-8b11-60899ca3a363"
+
+# Non-secret public configuration variables.
+# Override these in the Cloudflare Dashboard or replace the placeholders below before deploying.
+# [vars]
+# TELEGRAM_BOT_USERNAME = "[YOUR_BOT_USERNAME]"
+# SUPPORT_LINK = "[YOUR_SUPPORT_LINK]"
+
+# Required secrets — set via `wrangler secret put <NAME>` or Cloudflare Dashboard (never commit real values):
+# - JWT_SECRET              (random 64-char hex string for admin session JWTs)
+# - INTERNAL_API_SECRET     (random 64-char hex string for internal bootstrap endpoint)
+# - TELEGRAM_BOT_TOKEN      (bot token from @BotFather)
+# - TELEGRAM_WEBHOOK_SECRET (random secret token for verifying Telegram webhook requests)
+# - HEALTH_TOKEN            (optional bearer token for authenticated detailed GET /health diagnostics)
