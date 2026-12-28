@@ -544,13 +544,14 @@ function mainMenuKb() {
         { text: 'My Balance', callback_data: 'menu:balance' },
       ],
       [
+        { text: 'Daily Check-In', callback_data: 'menu:checkin' },
         { text: 'Invite Friends', callback_data: 'menu:referrals' },
-        { text: 'Leaderboard', callback_data: 'menu:leaderboard' },
       ],
       [
+        { text: 'Leaderboard', callback_data: 'menu:leaderboard' },
         { text: 'Withdraw', callback_data: 'menu:withdraw' },
-        { text: 'Help / Rules', callback_data: 'menu:help' },
       ],
+      [{ text: 'Help / Rules', callback_data: 'menu:help' }],
     ],
   };
 }
@@ -791,6 +792,64 @@ async function handleTelegramUpdate(update, env) {
         ].join('\n'),
         reply_markup: { inline_keyboard: [[{ text: 'Back to Menu', callback_data: 'menu:main' }]] },
       });
+    } else if (data === 'menu:checkin') {
+      const today = new Date().toISOString().slice(0, 10);
+      const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+      const idempKey = `checkin:${user.id}:${today}`;
+      const existing = await db
+        .prepare('SELECT streak, reward_nano FROM daily_checkins WHERE idempotency_key = ?')
+        .bind(idempKey)
+        .first();
+      if (existing) {
+        await tgCall(token, 'sendMessage', {
+          chat_id: chatId,
+          text: [
+            'Daily Check-In Already Claimed',
+            `Today (${today} UTC): +${nanoToTon(existing.reward_nano)} TON`,
+            `Current Streak: ${existing.streak} day(s)`,
+            '',
+            'Come back after 00:00 UTC tomorrow to continue your streak!',
+          ].join('\n'),
+          reply_markup: { inline_keyboard: [[{ text: 'Back to Menu', callback_data: 'menu:main' }]] },
+        });
+      } else {
+        const last = await db
+          .prepare('SELECT check_date, streak FROM daily_checkins WHERE user_id = ? ORDER BY check_date DESC LIMIT 1')
+          .bind(user.id)
+          .first();
+        const streak = last && last.check_date === yesterday ? Number(last.streak) + 1 : 1;
+        const schedule = [500000n, 700000n, 900000n, 1100000n, 1300000n, 1500000n, 2000000n];
+        const rewardNano = schedule[Math.min(streak, 7) - 1];
+        const inserted = await db
+          .prepare(
+            'INSERT OR IGNORE INTO daily_checkins (id, user_id, check_date, streak, reward_nano, idempotency_key, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          )
+          .bind(crypto.randomUUID(), user.id, today, streak, Number(rewardNano), idempKey, nowIso())
+          .run();
+        if ((inserted.meta?.changes ?? 0) > 0) {
+          await creditLedgerOnce(db, {
+            userId: user.id,
+            type: 'DAILY_CHECKIN',
+            amountNano: rewardNano,
+            idempotencyKey: idempKey,
+            description: `Daily check-in streak Day ${streak} (${nanoToTon(rewardNano)} TON)`,
+            refType: 'DAILY_CHECKIN',
+            refId: today,
+          });
+        }
+        const bal = await getUserBalance(db, user.id);
+        await tgCall(token, 'sendMessage', {
+          chat_id: chatId,
+          text: [
+            `Daily Check-In Complete! (Day ${streak})`,
+            `Reward Credited: +${nanoToTon(rewardNano)} TON`,
+            `Available Balance: ${bal.availableTon} TON`,
+            '',
+            'Keep checking in every UTC day for bigger rewards (Day 7+ cap: 0.002 TON/day).',
+          ].join('\n'),
+          reply_markup: { inline_keyboard: [[{ text: 'Back to Menu', callback_data: 'menu:main' }]] },
+        });
+      }
     } else if (data === 'menu:leaderboard') {
       const leaders = await getLeaderboard(db, 10);
       const settings = await getSettings(db);
@@ -987,6 +1046,11 @@ function renderLandingHtml(env, stats) {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230098EA'/%3E%3Cpath d='M16 25.6L6.6 10c-.7-1.1.1-2.5 1.4-2.5h16c1.3 0 2.1 1.4 1.4 2.5L16 25.6z' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M16 7.5v18.1' stroke='%23fff' stroke-width='2.1' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
     <title>Dtonpay — Refer &amp; Earn TON Rewards on Telegram</title>
     <meta
       name="description"
@@ -2220,6 +2284,17 @@ function renderLandingHtml(env, stats) {
           text-align: center;
           padding: 14px;
         }
+        .neo-card {
+          padding: 18px;
+          box-shadow: 4px 4px 0 var(--ton);
+        }
+        .lb-card,
+        .payout-card {
+          padding: 18px;
+        }
+        .neo-row {
+          flex-wrap: wrap;
+        }
       }
     </style>
   </head>
@@ -3036,6 +3111,7 @@ function renderLegalPage(title, sections, env) {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230098EA'/%3E%3Cpath d='M16 25.6L6.6 10c-.7-1.1.1-2.5 1.4-2.5h16c1.3 0 2.1 1.4 1.4 2.5L16 25.6z' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M16 7.5v18.1' stroke='%23fff' stroke-width='2.1' stroke-linecap='round'/%3E%3C/svg%3E" />
     <title>${escapeHtml(title)} — Dtonpay</title>
     <meta name="description" content="${escapeHtml(title)} for the Dtonpay TON &amp; Telegram Refer &amp; Earn program." />
     <style>
@@ -3074,6 +3150,7 @@ function renderAdminHtml() {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230098EA'/%3E%3Cpath d='M16 25.6L6.6 10c-.7-1.1.1-2.5 1.4-2.5h16c1.3 0 2.1 1.4 1.4 2.5L16 25.6z' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M16 7.5v18.1' stroke='%23fff' stroke-width='2.1' stroke-linecap='round'/%3E%3C/svg%3E" />
     <title>Dtonpay Admin Console</title>
     <link
       href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@700;800&display=swap"
@@ -3232,19 +3309,21 @@ export default {
       // Landing & Legal pages
       if (method === 'GET' && (path === '/' || path === '/landing')) {
         let stats = null;
-        try {
-          const [s, uc] = await Promise.all([
-            getSettings(db),
-            db.prepare('SELECT COUNT(*) AS c FROM users').first(),
-          ]);
-          stats = {
-            welcomeRewardTon: nanoToTon(s.welcome_reward_nano),
-            referralRewardTon: nanoToTon(s.referral_reward_nano),
-            minWithdrawalTon: nanoToTon(s.min_withdrawal_nano),
-            totalUsers: Number(uc?.c ?? 0),
-          };
-        } catch {
-          stats = null;
+        if (db) {
+          try {
+            const [s, uc] = await Promise.all([
+              getSettings(db),
+              db.prepare('SELECT COUNT(*) AS c FROM users').first(),
+            ]);
+            stats = {
+              welcomeRewardTon: nanoToTon(s.welcome_reward_nano),
+              referralRewardTon: nanoToTon(s.referral_reward_nano),
+              minWithdrawalTon: nanoToTon(s.min_withdrawal_nano),
+              totalUsers: Number(uc?.c ?? 0),
+            };
+          } catch {
+            stats = null;
+          }
         }
         return new Response(renderLandingHtml(env, stats), {
           headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=60' },

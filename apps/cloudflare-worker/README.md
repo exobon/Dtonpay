@@ -10,7 +10,7 @@ This directory contains the zero-dependency Cloudflare Worker (`worker.mjs`) pow
 - `/api/v1/public/stats` — Public campaign configuration & counts (cold-start aware)
 - `/api/v1/public/leaderboard` — Public qualified referral leaderboard
 - `/api/v1/auth/*` & `/api/v1/admin/*` — Admin API backed by D1
-- `/telegram/webhook` — Native Telegram Bot webhook handler
+- `/telegram/webhook` — Native Telegram Bot webhook handler (includes idempotent **Daily Check-In Streak** with UTC daily reset and exact nanoTON ledger credits)
 
 ## Public Environment Variables (Cloudflare Dashboard → Workers → Settings → Variables)
 
@@ -32,3 +32,5 @@ wrangler secret put HEALTH_TOKEN   # optional bearer token for detailed GET /hea
 - Config file: [wrangler.toml](wrangler.toml)
 - Database name: `dtonpay-db`
 - Binding: `DB`
+- Tables include `daily_checkins` (`id`, `user_id`, `check_date`, `streak`, `reward_nano`, `idempotency_key` unique, `created_at`) for the bot's Daily Check-In Streak feature.
+
