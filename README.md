@@ -1,110 +1,62 @@
-# Dtonpay — TON Airdrop, Telegram Mini App & Admin Control Center
+# Dtonpay USA — USD Rewards Mini App, Games & Admin Control Center
 
-Dtonpay runs in production on **Cloudflare Workers + D1** (zero VPS, zero runtime dependencies) serving the public landing page, Telegram bot webhook, Telegram Mini App (`/app`), and Apple SaaS-style Admin Control Center (`/admin`).
+Dtonpay USA is the English, USD edition of the Dtonpay Telegram Mini App. It runs on **Cloudflare Workers + D1** (zero VPS, zero runtime dependencies) and serves:
 
-## Active Production Stack
+- Public landing page `/` + `/privacy` + `/terms`
+- Telegram bot webhook + `/app` Telegram Mini App (5 tabs: Home, Game, Tasks, Friends, Wallet)
+- Admin Control Center `/admin` (dark/light theme, blue `#164FD8` / orange `#FE801D` palette)
 
-- **`apps/cloudflare-worker/` (ACTIVE — Production)**
-  - **`worker.mjs`** — Slim ES module entrypoint delegating to modular route handlers.
-  - **`src/crypto.mjs`** — `BigInt` nanoTON math (`1 TON = 1,000,000,000 nanoTON`), CRC16-XMODEM TON wallet validation, PBKDF2-SHA256 hashing, HS256 JWT (`>= 32` char secret enforced), constant-time comparisons, and Telegram WebApp `initData` HMAC-SHA256 verification.
-  - **`src/http.mjs`** — Security headers (`Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `CSP_PUBLIC` with `X-Frame-Options: DENY`, `CSP_TMA` with Telegram `frame-ancestors`), rate limiter (optional `RL_*` bindings with bounded in-memory sliding-window fallback), and response helpers.
-  - **`src/db.mjs`** — Parameterized D1 SQLite query helpers.
-  - **`src/telegram.mjs`** — Telegram Bot webhook handler, dynamic D1 task verification (`getChatMember` for Telegram channels, honest `SELF_ATTESTATION` for X/Instagram), daily check-ins, and campaign message builders.
-  - **`src/templates.mjs`** — Public landing page (`/`) and legal pages (`/privacy`, `/terms`) with active tasks rendered dynamically from D1.
-  - **`src/routes/{public,admin,tma}.mjs`** — Public stats/leaderboard/health, RBAC-protected admin API (`/api/v1/admin/*`), and anti-cheat-protected Mini App API (`/api/v1/tma/*`).
-  - **`admin.html`** — Apple SaaS Admin Control Center (stored in D1 `app_assets` as `admin_html_v3` for `/admin`).
-  - **`tma.html`** — 5-tab Telegram Mini App (`Home`, `Game`, `Tasks`, `Friends`, `Wallet`) with Tap Game, Lucky Spin, Flappy TON, and AdsGram/Monetag waterfall slots (stored in D1 `app_assets` as `tma_html_v1` for `/app`).
-  - **`worker.security.test.mjs`** — Automated security & anti-cheat test suite (`node --test`).
-- **`apps/landing/` (ACTIVE — Static Landing Assets / Reference)** — Static landing page assets (`ton-hero.jpg`, `ton-trophy.jpg`, etc.).
+## What is in the USA edition
 
-## Legacy / Alternative Node Stack
+| Area | Details |
+|---|---|
+| Currency | USD displayed everywhere (`$0.10`, `$5.00`). Ledger stores exact micro-USD integers (`1 USD = 1,000,000,000` units) using `BigInt`. |
+| Payouts | Manual PayPal payouts to the user's PayPal email. Minimum withdrawal default **$5.00**, configurable in `/admin`. |
+| Rewards (defaults, editable in `/admin`) | Welcome `$0.10`, referral `$0.25` per qualified friend, daily check-in `$0.01 → $0.10` on Day 7, rewarded ad `$0.01` (max 10/day, 30s cooldown), tap redeem `1,000 pts = $0.01` (max 5/day). |
+| Games | Tap game (server-synced), Daily Lucky Spin, Flappy Bird (server-issued `runId` + anti-cheat timing check). |
+| Tasks | Telegram channel join verified with `getChatMember`; X / Instagram follow via honest self-attestation. Paid task rewards supported. |
+| Ads waterfall | **Monetag (primary) → AdsGram (fallback) → Adsterra (reserved for later)**. Rewarded ad button stays disabled until a network ID is configured. |
+| Theme | Light/dark toggle in both Mini App and Admin. |
 
-The following packages are maintained as the alternative self-hosted Node.js + PostgreSQL stack (not used by the active Cloudflare Workers production deployment):
+## Ad network setup (needed to turn rewarded ads ON)
 
-- **`apps/api/` (Legacy / Alternative)** — Express 4 + Zod REST API with OpenAPI spec at `/api/docs.json` and Vitest/Supertest tests.
-- **`apps/bot/` (Legacy / Alternative)** — Standalone grammY Telegram bot.
-- **`apps/admin/` (Legacy / Alternative)** — Next.js 15 App Router admin dashboard.
-- **`packages/shared/` (Shared)** — `BigInt` nanoTON conversion, CRC16 TON address validation, Zod schemas, constants, and honesty disclosures.
-- **`packages/database/` (Legacy / Alternative)** — Prisma + PostgreSQL schema, migration, seed script, and super admin bootstrap CLI.
+Set these as Worker variables/secrets in the Cloudflare dashboard (or `[vars]` in `wrangler.toml`):
 
-## Important Honesty & Campaign Disclosures
+| Variable | Where to get it | Notes |
+|---|---|---|
+| `MONETAG_ZONE_ID` | Monetag dashboard → create a Telegram Mini App zone (Rewarded Interstitial / Rewarded Popup) | Primary provider. SDK loaded from `https://libtl.com/sdk.js` (`show_<zoneId>()`). |
+| `MONETAG_SDK_URL` | Optional override | Defaults to `https://libtl.com/sdk.js`. |
+| `ADSGRAM_BLOCK_ID` | AdsGram dashboard (`@AdsgramBot`) → rewarded video block ID | Fallback if Monetag fails or is empty. |
+| `ADSTERRA_*` | Reserved | Adsterra has no rewarded TMA SDK; planned as an extra banner/interstitial layer later. |
 
-- The initial `1000 TON` campaign reward pool and `150 TON` Top-10 Referrer Contest pool are **configurable display targets only**, not proof of on-chain deposits.
-- Payouts use **manual admin processing**. Requests are never instant and require an admin-entered external transaction reference before being marked `PAID`.
-- X (Twitter) and Instagram follow tasks use **honest self-attestation** unless an official verification API integration is configured.
-- No fake users, fake balances, fake transaction hashes, or fake funding records are seeded.
+Without these IDs the app still works fully; `GET /api/v1/tma/me` returns `ads.configured = false` and the Watch Ad button shows “Soon”.
 
-## Repository Structure
-
-```text
-apps/
-  cloudflare-worker/   ACTIVE production Worker (modular ESM + D1 + TMA + Admin + tests)
-  landing/             Static landing page assets
-  api/                 Legacy/alt Express 4 REST API
-  bot/                 Legacy/alt grammY Telegram bot
-  admin/               Legacy/alt Next.js 15 admin dashboard
-packages/
-  shared/              BigInt nanoTON math, TON address validator, Zod schemas
-  database/            Legacy/alt Prisma + PostgreSQL schema & seed
-docs/                  Architecture, setup, bot config, admin guide, security & deployment docs
-```
-
-## Cloudflare Worker Local Dev & Deploy
+## Verification
 
 ```bash
 cd apps/cloudflare-worker
+node --test worker.security.test.mjs
+```
 
-# Local development (uses local D1 emulator)
-npx wrangler dev
+## Deploy
 
-# Dry-run bundle verification
-npx wrangler deploy --dry-run
-
-# Production deploy (requires authenticated wrangler session)
+```bash
+cd apps/cloudflare-worker
 npx wrangler deploy
-
-# Environment-specific deploy (see [env.dev] / [env.prod] comments in wrangler.toml)
-npx wrangler deploy --env dev
-npx wrangler deploy --env prod
 ```
 
-### Required Worker Secrets
+Required Worker secrets (already set in production): `JWT_SECRET` (>= 32 chars), `INTERNAL_API_SECRET`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, optional `HEALTH_TOKEN`.
+Public vars: `TELEGRAM_BOT_USERNAME`, `SUPPORT_LINK`, optional ad vars above.
 
-Set via `npx wrangler secret put <NAME>` or the Cloudflare Dashboard (never commit real values):
+D1 database: `dtonpay-usa-db` (schema + seed in `apps/cloudflare-worker/schema.sql`). Mini App HTML is served from D1 `app_assets` keys `tma_html_v1` and `admin_html_v3`.
 
-- `JWT_SECRET` — random string (`>= 32` chars enforced; 64-char hex recommended)
-- `INTERNAL_API_SECRET` — random 64-char hex string
-- `TELEGRAM_BOT_TOKEN` — bot token from `@BotFather`
-- `TELEGRAM_WEBHOOK_SECRET` — random secret token for verifying `X-Telegram-Bot-Api-Secret-Token`
-- `HEALTH_TOKEN` — optional bearer token for detailed `GET /health` diagnostics
+## Honesty disclosures
 
-Optional public vars: `TELEGRAM_BOT_USERNAME`, `SUPPORT_LINK`, `ADSGRAM_BLOCK_ID`, `MONETAG_ZONE_ID`, `MONETAG_SDK_URL`.
-Optional Rate Limiting bindings: `RL_AUTH`, `RL_WITHDRAW`, `RL_GAME` (Worker falls back to a bounded in-memory sliding window if unset).
+- Displayed campaign pool ($10,000) and Top-10 contest pool ($1,000) are configurable display targets, not proof of funding.
+- All PayPal payouts are manually reviewed and processed by admins; requests are never instant.
+- X and Instagram follow tasks use honest self-attestation.
+- No fake users, fake balances, or fake payment references are seeded.
 
-## Verification & Quality Checks
+## Legacy Node stack
 
-```bash
-# Cloudflare Worker syntax & security tests
-node --test apps/cloudflare-worker/worker.security.test.mjs
-
-# Monorepo checks
-pnpm typecheck
-pnpm test
-pnpm lint
-```
-
-## Legacy Node/PostgreSQL Quick Start
-
-```bash
-pnpm install
-cp .env.example .env
-docker compose up -d postgres
-pnpm db:generate && pnpm db:migrate:deploy && pnpm db:seed
-pnpm db:bootstrap-admin
-pnpm build:packages
-pnpm dev:api   # http://localhost:4000
-pnpm dev:bot   # Long-polling mode
-pnpm dev:admin # http://localhost:3000
-```
-
-See [docs/setup.md](docs/setup.md), [docs/security.md](docs/security.md), and [docs/deployment-plan.md](docs/deployment-plan.md) for additional documentation.
+`apps/api`, `apps/bot`, `apps/admin`, `packages/shared`, `packages/database` remain from the original monorepo as an alternative self-hosted Node.js + PostgreSQL stack and are not used by the active Cloudflare Workers deployment.

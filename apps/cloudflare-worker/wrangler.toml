@@ -4,14 +4,17 @@ compatibility_date = "2026-01-01"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "dtonpay-db"
-database_id = "cd4cd456-db1a-49f2-8b11-60899ca3a363"
+database_name = "dtonpay-usa-db"
+database_id = "d484074a-e693-46c7-bdc5-763fe9117da2"
 
+# USA edition — USD rewards, PayPal manual payouts ($5 minimum), English.
+# Ad waterfall: Monetag (primary) -> AdsGram (fallback) -> Adsterra (reserved, later).
+# Set MONETAG_ZONE_ID and/or ADSGRAM_BLOCK_ID from the network dashboards to enable rewarded ads.
 # Non-secret public configuration variables.
 # Override these in the Cloudflare Dashboard or replace the placeholders below before deploying.
-# [vars]
-# TELEGRAM_BOT_USERNAME = "[YOUR_BOT_USERNAME]"
-# SUPPORT_LINK = "[YOUR_SUPPORT_LINK]"
+[vars]
+TELEGRAM_BOT_USERNAME = "Dtonprobot"
+SUPPORT_LINK = "https://t.me/RewardsBoys"
 # ADSGRAM_BLOCK_ID = ""      # optional: AdsGram rewarded video block ID
 # MONETAG_ZONE_ID = ""       # optional: Monetag TMA zone ID (fallback waterfall)
 # MONETAG_SDK_URL = ""       # optional: override Monetag SDK URL (default: https://libtl.com/sdk.js)
@@ -58,7 +61,7 @@ database_id = "cd4cd456-db1a-49f2-8b11-60899ca3a363"
 # name = "dtonpay"
 # [[env.prod.d1_databases]]
 # binding = "DB"
-# database_name = "dtonpay-db"
+# database_name = "dtonpay-usa-db"
 # database_id = "<PROD_D1_DATABASE_ID>"
 # [env.prod.vars]
 # APP_URL = "https://dtonpay.<your-subdomain>.workers.dev"

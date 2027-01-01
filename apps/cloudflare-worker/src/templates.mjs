@@ -11,9 +11,9 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
   const supportTargetAttr = cfg.supportConfigured || cfg.botUsername ? ' target="_blank" rel="noopener noreferrer"' : '';
   const year = new Date().getUTCFullYear();
 
-  const initialWelcome = escapeHtml(stats?.welcomeRewardTon || '0.003');
-  const initialRef = escapeHtml(stats?.referralRewardTon || '0.005');
-  const initialMin = escapeHtml(stats?.minWithdrawalTon || '0.003');
+  const initialWelcome = escapeHtml(stats?.welcomeRewardUsd || '0.10');
+  const initialRef = escapeHtml(stats?.referralRewardUsd || '0.25');
+  const initialMin = escapeHtml(stats?.minWithdrawalUsd || '5.00');
   const initialUsers = Number(stats?.totalUsers ?? 0);
   const heroCommunityStat = initialUsers >= 10 ? String(initialUsers) : 'Early Access';
   const heroCommunityLabel = initialUsers >= 10 ? 'Registered Users' : 'Launch Cohort Live';
@@ -49,7 +49,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
           ? `<span class="t-icon x">${xIconSvg}</span>`
           : `<span class="t-icon tg">${linkIconSvg}</span>`;
     const badgeHtml = isTg
-      ? '<span class="badge badge-ton">TG Verify</span>'
+      ? '<span class="badge badge-usd">TG Verify</span>'
       : '<span class="badge badge-self">Self-Attest</span>';
     return `<a class="t-card" href="${href}" target="_blank" rel="noopener noreferrer">
               <div class="t-left">
@@ -65,7 +65,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
 
   const tgTasksHtml = tgTasks.length
     ? tgTasks.map((t) => renderTaskCard(t, true)).join('\n            ')
-    : '<div class="t-card" style="opacity:.75"><div class="t-left"><div style="min-width:0"><div class="t-title">No active Telegram tasks</div><div class="t-sub">Configure tasks in the Admin Console.</div></div></div><span class="badge badge-ton">Pending</span></div>';
+    : '<div class="t-card" style="opacity:.75"><div class="t-left"><div style="min-width:0"><div class="t-title">No active Telegram tasks</div><div class="t-sub">Configure tasks in the Admin Console.</div></div></div><span class="badge badge-usd">Pending</span></div>';
 
   const socialTasksHtml = socialTasks.length
     ? socialTasks.map((t) => renderTaskCard(t, false)).join('\n            ')
@@ -81,15 +81,15 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
       type="image/svg+xml"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230098EA'/%3E%3Cpath d='M16 25.6L6.6 10c-.7-1.1.1-2.5 1.4-2.5h16c1.3 0 2.1 1.4 1.4 2.5L16 25.6z' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M16 7.5v18.1' stroke='%23fff' stroke-width='2.1' stroke-linecap='round'/%3E%3C/svg%3E"
     />
-    <title>Dtonpay — Refer &amp; Earn TON Rewards on Telegram</title>
+    <title>Dtonpay — Refer &amp; Earn USD Rewards on Telegram</title>
     <meta
       name="description"
-      content="Join the Dtonpay TON &amp; Telegram Refer &amp; Earn reward program. Complete community tasks, invite qualified friends, compete in the 150 TON Top-10 contest, and track exact TON balances transparently."
+      content="Join the Dtonpay USD &amp; Telegram Refer &amp; Earn reward program. Complete community tasks, invite qualified friends, compete in the 1,000 USD Top-10 contest, and track exact USD balances transparently."
     />
-    <meta property="og:title" content="Dtonpay — Refer &amp; Earn TON Rewards on Telegram" />
+    <meta property="og:title" content="Dtonpay — Refer &amp; Earn USD Rewards on Telegram" />
     <meta
       property="og:description"
-      content="1,000 TON total campaign reward pool, including a dedicated 150 TON Top-10 Referrer Contest. Safe one-time registration, exact balance tracking, and manual admin payout review."
+      content="10,000 USD total campaign reward pool, including a dedicated 1,000 USD Top-10 Referrer Contest. Safe one-time registration, exact balance tracking, and manual admin payout review."
     />
     <meta
       property="og:image"
@@ -97,10 +97,10 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Dtonpay — Refer &amp; Earn TON Rewards on Telegram" />
+    <meta name="twitter:title" content="Dtonpay — Refer &amp; Earn USD Rewards on Telegram" />
     <meta
       name="twitter:description"
-      content="Complete Telegram &amp; social tasks, invite qualified friends, and track exact TON rewards with transparent rules."
+      content="Complete Telegram &amp; social tasks, invite qualified friends, and track exact USD rewards with transparent rules."
     />
     <meta
       name="twitter:image"
@@ -124,12 +124,12 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
         --muted: #4b5d73;
         --line: #d4e2ee;
         --line-strong: #b6cde0;
-        --ton: #0098ea;
-        --ton-dark: #0077c2;
+        --usd: #0098ea;
+        --usd-dark: #0077c2;
         --tg: #2aabee;
         --tg-grad: linear-gradient(135deg, #2aabee 0%, #0088cc 100%);
-        --ton-soft: #e6f5fe;
-        --ton-soft-border: #bae0fc;
+        --usd-soft: #e6f5fe;
+        --usd-soft-border: #bae0fc;
         --green: #0f9f6e;
         --green-bg: #dcfce7;
         --amber-bg: #fef3c7;
@@ -148,9 +148,9 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
         --muted: #9eb3cc;
         --line: rgba(186, 224, 252, 0.14);
         --line-strong: rgba(186, 224, 252, 0.28);
-        --ton-soft: rgba(0, 152, 234, 0.18);
-        --ton-soft-border: rgba(56, 189, 248, 0.35);
-        --ton-dark: #38bdf8;
+        --usd-soft: rgba(0, 152, 234, 0.18);
+        --usd-soft-border: rgba(56, 189, 248, 0.35);
+        --usd-dark: #38bdf8;
         --green-bg: rgba(15, 159, 110, 0.2);
         --amber-bg: rgba(245, 158, 11, 0.16);
         --amber-tx: #fbbf24;
@@ -171,13 +171,13 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
       [data-theme="dark"] details.faq-item,
       [data-theme="dark"] .lb-item,
       [data-theme="dark"] .stat-card { background: var(--paper) !important; border-color: var(--line) !important; color: var(--ink) !important; }
-      [data-theme="dark"] .neo-card { border-color: var(--ton-soft-border) !important; box-shadow: 7px 7px 0 rgba(0, 152, 234, 0.45) !important; }
+      [data-theme="dark"] .neo-card { border-color: var(--usd-soft-border) !important; box-shadow: 7px 7px 0 rgba(0, 152, 234, 0.45) !important; }
       [data-theme="dark"] .trophy-banner,
       [data-theme="dark"] .pool-explain { background: var(--inset) !important; border-color: var(--line) !important; color: var(--muted) !important; }
-      [data-theme="dark"] .neo-callout { background: rgba(0, 152, 234, 0.14) !important; border-color: var(--ton-soft-border) !important; color: #bae6fd !important; }
+      [data-theme="dark"] .neo-callout { background: rgba(0, 152, 234, 0.14) !important; border-color: var(--usd-soft-border) !important; color: #bae6fd !important; }
       [data-theme="dark"] .t-icon.x { background: #1e293b !important; color: #f8fafc !important; }
       [data-theme="dark"] .badge-neutral { background: #1e293b !important; color: #cbd5e1 !important; border-color: #334155 !important; }
-      [data-theme="dark"] .badge-dark { background: #13253d !important; color: #38bdf8 !important; border-color: var(--ton-soft-border) !important; }
+      [data-theme="dark"] .badge-dark { background: #13253d !important; color: #38bdf8 !important; border-color: var(--usd-soft-border) !important; }
       [data-theme="dark"] .badge-green { border-color: rgba(16, 185, 129, 0.35) !important; color: #34d399 !important; }
       [data-theme="dark"] .btn-primary { background: #1e293b !important; color: #f8fafc !important; border-color: var(--line-strong) !important; }
       [data-theme="dark"] .btn-outline,
@@ -198,7 +198,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
         background: var(--paper); color: var(--ink); display: inline-grid; place-items: center;
         cursor: pointer; flex-shrink: 0; font-size: 16px; transition: transform 0.15s ease, border-color 0.15s ease;
       }
-      .theme-btn:hover { transform: translateY(-1px); border-color: var(--ton); }
+      .theme-btn:hover { transform: translateY(-1px); border-color: var(--usd); }
 
       * {
         box-sizing: border-box;
@@ -371,7 +371,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
         white-space: nowrap;
       }
       .nav-link:hover {
-        color: var(--ton);
+        color: var(--usd);
       }
 
       /* Pill Buttons */
@@ -402,13 +402,13 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
         color: #ffffff;
         border-color: var(--ink);
       }
-      .btn-ton {
+      .btn-usd {
         background: var(--tg-grad);
         color: #ffffff;
-        border-color: var(--ton-dark);
+        border-color: var(--usd-dark);
         box-shadow: 0 6px 18px rgba(0, 152, 234, 0.28);
       }
-      .btn-ton::after {
+      .btn-usd::after {
         content: '';
         position: absolute;
         top: 0;
@@ -424,8 +424,8 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
         border-color: var(--line-strong);
       }
       .btn-outline:hover {
-        border-color: var(--ton);
-        color: var(--ton-dark);
+        border-color: var(--usd);
+        color: var(--usd-dark);
       }
 
       /* Setup Notice */
@@ -482,11 +482,11 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
         gap: 8px;
         padding: 6px 13px;
         border-radius: 999px;
-        border: 1px solid var(--ton-soft-border);
-        background: var(--ton-soft);
+        border: 1px solid var(--usd-soft-border);
+        background: var(--usd-soft);
         font-size: 11.5px;
         font-weight: 700;
-        color: var(--ton-dark);
+        color: var(--usd-dark);
         margin-bottom: 18px;
         letter-spacing: 0.02em;
       }
@@ -721,10 +721,10 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
         flex-shrink: 0;
       }
 
-      .badge-ton {
-        background: var(--ton-soft);
-        color: var(--ton-dark);
-        border-color: var(--ton-soft-border);
+      .badge-usd {
+        background: var(--usd-soft);
+        color: var(--usd-dark);
+        border-color: var(--usd-soft-border);
       }
 
       .badge-dark {
@@ -769,7 +769,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
 
       .step-card:hover {
         transform: translateY(-4px);
-        border-color: var(--ton);
+        border-color: var(--usd);
         box-shadow: 0 12px 26px rgba(0, 152, 234, 0.1);
       }
 
@@ -777,9 +777,9 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
         width: 44px;
         height: 44px;
         border-radius: 12px;
-        background: var(--ton-soft);
-        border: 1px solid var(--ton-soft-border);
-        color: var(--ton-dark);
+        background: var(--usd-soft);
+        border: 1px solid var(--usd-soft-border);
+        color: var(--usd-dark);
         display: grid;
         place-items: center;
         margin-bottom: 14px;
@@ -876,7 +876,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
         background: var(--paper);
         border: 2.5px solid var(--ink);
         border-radius: 22px;
-        box-shadow: 7px 7px 0 var(--ton);
+        box-shadow: 7px 7px 0 var(--usd);
         padding: 26px;
         display: flex;
         flex-direction: column;
@@ -924,9 +924,9 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
         width: 22px;
         height: 22px;
         border-radius: 50%;
-        background: var(--ton-soft);
-        border: 1.5px solid var(--ton);
-        color: var(--ton-dark);
+        background: var(--usd-soft);
+        border: 1.5px solid var(--usd);
+        color: var(--usd-dark);
         display: grid;
         place-items: center;
         font-size: 11px;
@@ -969,12 +969,12 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
         font-family: 'Space Grotesk', sans-serif;
         font-weight: 800;
         font-size: 14px;
-        color: var(--ton-dark);
+        color: var(--usd-dark);
       }
 
       .neo-callout {
         background: var(--inset);
-        border: 1.5px solid var(--ton-soft-border);
+        border: 1.5px solid var(--usd-soft-border);
         border-radius: 12px;
         padding: 12px 14px;
         font-size: 12.5px;
@@ -1034,8 +1034,8 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
         width: 24px;
         height: 24px;
         border-radius: 50%;
-        background: var(--ton-soft);
-        color: var(--ton-dark);
+        background: var(--usd-soft);
+        color: var(--usd-dark);
         font-family: 'Space Grotesk', sans-serif;
         font-weight: 800;
         font-size: 12px;
@@ -1065,11 +1065,11 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
       }
       .p-card:hover {
         transform: translateY(-4px);
-        border-color: var(--ton);
+        border-color: var(--usd);
         box-shadow: 0 12px 26px rgba(0, 152, 234, 0.1);
       }
       .p-card.featured {
-        border-color: var(--ton);
+        border-color: var(--usd);
         background: linear-gradient(180deg, #ebf7ff 0%, #ffffff 45%);
       }
       .p-top {
@@ -1145,7 +1145,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
       }
       .t-card:hover {
         transform: translateY(-3px);
-        border-color: var(--ton);
+        border-color: var(--usd);
         box-shadow: 0 10px 22px rgba(0, 152, 234, 0.1);
       }
       .t-left {
@@ -1163,8 +1163,8 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
         flex-shrink: 0;
       }
       .t-icon.tg {
-        background: var(--ton-soft);
-        color: var(--ton);
+        background: var(--usd-soft);
+        color: var(--usd);
       }
       .t-icon.x {
         background: #f1f5f9;
@@ -1214,7 +1214,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
       details.faq-item summary::after {
         content: '+';
         font-family: 'IBM Plex Mono', monospace;
-        color: var(--ton);
+        color: var(--usd);
         font-size: 18px;
       }
 
@@ -1379,7 +1379,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
         }
         .neo-card {
           padding: 18px;
-          box-shadow: 4px 4px 0 var(--ton);
+          box-shadow: 4px 4px 0 var(--usd);
         }
         .lb-card,
         .payout-card {
@@ -1422,7 +1422,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
             <a href="#tasks" class="nav-link">Tasks</a>
             <a href="#faq" class="nav-link">FAQ</a>
             <button type="button" id="themeToggle" class="theme-btn" title="Switch Dark / Light mode" aria-label="Switch dark or light mode">🌙</button>
-            <a href="${botUrlEsc}"${botTargetAttr} class="btn btn-ton">
+            <a href="${botUrlEsc}"${botTargetAttr} class="btn btn-usd">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M21.8 4.6c.3-.9-.5-1.7-1.4-1.4L2.9 9.9c-1 .4-.9 1.8.1 2.1l4.5 1.4 1.7 5.3c.3.9 1.4 1.1 2 .4l2.5-2.5 4.6 3.4c.8.6 1.9.1 2.1-.8L21.8 4.6ZM9.3 13.1l8.6-5.4c.2-.1.4.2.2.3l-7.1 6.4-.3 3.2-1.4-4.5Z"/>
               </svg>
@@ -1445,36 +1445,36 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
             <div>
               <div class="eyebrow">
                 <span class="live-dot"></span>
-                TON &amp; TELEGRAM REFER &amp; EARN REWARD PROGRAM
+                USD REWARDS ON TELEGRAM — PLAY, INVITE &amp; WITHDRAW
               </div>
               <h1>
-                Refer friends. Earn <span class="accent">TON rewards</span> transparently.
+                Refer friends. Earn <span class="accent">USD rewards</span> transparently.
               </h1>
               <p class="hero-sub">
                 Invite friends with your personal Telegram referral link, complete simple community
-                tasks, and track every balance entry with exact TON precision.
+                tasks, and track every balance entry with exact USD precision.
               </p>
               <div class="hero-ctas">
-                <a href="${botUrlEsc}"${botTargetAttr} class="btn btn-ton">
+                <a href="${botUrlEsc}"${botTargetAttr} class="btn btn-usd">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                     <path d="M21.8 4.6c.3-.9-.5-1.7-1.4-1.4L2.9 9.9c-1 .4-.9 1.8.1 2.1l4.5 1.4 1.7 5.3c.3.9 1.4 1.1 2 .4l2.5-2.5 4.6 3.4c.8.6 1.9.1 2.1-.8L21.8 4.6ZM9.3 13.1l8.6-5.4c.2-.1.4.2.2.3l-7.1 6.4-.3 3.2-1.4-4.5Z"/>
                   </svg>
                   Start on Telegram
                 </a>
-                <a href="#leaderboard" class="btn btn-primary">150 TON Contest</a>
+                <a href="#leaderboard" class="btn btn-primary">1,000 USD Contest</a>
                 <a href="#faq" class="btn btn-outline">Payout Rules</a>
               </div>
               <div class="kpi-strip">
                 <div>
-                  <div class="kpi-val" id="kpiWelcome">${initialWelcome} TON</div>
+                  <div class="kpi-val" id="kpiWelcome">${initialWelcome} USD</div>
                   <div class="kpi-lbl">Welcome Reward</div>
                 </div>
                 <div>
-                  <div class="kpi-val" id="kpiRef">${initialRef} TON</div>
+                  <div class="kpi-val" id="kpiRef">${initialRef} USD</div>
                   <div class="kpi-lbl">Per Qualified Ref</div>
                 </div>
                 <div>
-                  <div class="kpi-val" id="kpiMin">${initialMin} TON</div>
+                  <div class="kpi-val" id="kpiMin">${initialMin} USD</div>
                   <div class="kpi-lbl">Min Withdrawal</div>
                 </div>
                 <div>
@@ -1484,12 +1484,12 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
               </div>
             </div>
 
-            <!-- Dark Hero Visual with Custom 3D TON Artwork -->
+            <!-- Dark Hero Visual with Custom 3D USD Artwork -->
             <div class="stage">
               <div class="stage-media">
                 <img
                   src="https://cdn.jsdelivr.net/gh/exobon/Dtonpay@main/apps/landing/assets/ton-hero.jpg"
-                  alt="3D TON crystal diamond surrounded by Telegram paper planes and orbital rings"
+                  alt="3D blue crystal diamond surrounded by Telegram paper planes and orbital rings"
                   loading="eager"
                 />
                 <div class="stage-overlay">
@@ -1504,7 +1504,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
                         One-time welcome credit &amp; your personal referral link
                       </div>
                     </div>
-                    <div class="stage-caption-val" id="stageVal">+${initialWelcome} TON</div>
+                    <div class="stage-caption-val" id="stageVal">+${initialWelcome} USD</div>
                   </div>
                 </div>
               </div>
@@ -1514,7 +1514,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
                   <button type="button" class="s-pill" data-stage="refer">Refer &amp; Earn</button>
                   <button type="button" class="s-pill" data-stage="withdraw">Withdraw</button>
                 </div>
-                <a href="#tasks" class="btn btn-ton" style="padding: 6px 13px; font-size: 12px">
+                <a href="#tasks" class="btn btn-usd" style="padding: 6px 13px; font-size: 12px">
                   View Tasks →
                 </a>
               </div>
@@ -1531,7 +1531,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
               <h2>How the Refer &amp; Earn Program Works</h2>
               <p>Bonuses are credited once per qualified friend — never from raw link clicks.</p>
             </div>
-            <span class="badge badge-ton">Exact Balance Tracking</span>
+            <span class="badge badge-usd">Exact Balance Tracking</span>
           </div>
 
           <div class="steps-grid">
@@ -1571,9 +1571,9 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
               </div>
               <h3>3. Earn &amp; Request Payout</h3>
               <p>
-                <strong>${initialRef} TON</strong> is added to your balance and counts toward the
+                <strong>${initialRef} USD</strong> is added to your balance and counts toward the
                 <strong>Top 10 Contest</strong>. Request manual withdrawal starting at
-                <strong>${initialMin} TON</strong>.
+                <strong>${initialMin} USD</strong>.
               </p>
             </div>
           </div>
@@ -1590,24 +1590,24 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
               <input type="range" id="rs" class="calc-range" min="0" max="200" value="10" />
               <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #cde0f5; margin: 6px 0 16px; cursor: pointer">
                 <input type="checkbox" id="wt" checked style="accent-color: #2aabee" />
-                Include one-time welcome reward (${initialWelcome} TON)
+                Include one-time welcome reward (${initialWelcome} USD)
               </label>
               <div style="border-top: 1px solid rgba(255,255,255,0.12); padding-top: 14px; display: flex; justify-content: space-between; align-items: flex-end; gap: 10px">
                 <div>
                   <div style="font-size: 11px; color: #8ba5c4; text-transform: uppercase">Estimated Total</div>
-                  <div class="mono" id="cn" style="font-size: 11px; color: #6482a6">53,000,000 nanoTON</div>
+                  <div class="mono" id="cn" style="font-size: 11px; color: #6482a6">53,000,000 micro-USD</div>
                 </div>
-                <div class="mono" id="ct" style="font-size: 26px; font-weight: 600; color: #38bdf8">0.053 TON</div>
+                <div class="mono" id="ct" style="font-size: 26px; font-weight: 600; color: #38bdf8">0.053 USD</div>
               </div>
             </div>
 
             <div>
               <span class="badge" style="background: rgba(42,171,238,0.16); color: #7dd3fc; border-color: rgba(42,171,238,0.35)">
-                EXACT TON PRECISION
+                EXACT USD PRECISION
               </span>
               <h2>Reward Calculator &amp; Link Preview</h2>
               <p>
-                Estimate your rewards from qualified referrals with exact TON precision and preview
+                Estimate your rewards from qualified referrals with exact USD precision and preview
                 how your personal Telegram invite link looks before sharing it.
               </p>
               <div class="ref-gen-box">
@@ -1616,9 +1616,9 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
                   id="rci"
                   class="ref-input"
                   aria-label="Referral code"
-                  placeholder="Enter your referral code (e.g. TON7X9A)"
+                  placeholder="Enter your referral code (e.g. USD7X9A)"
                 />
-                <button type="button" id="cpb" class="btn btn-ton">Copy Link</button>
+                <button type="button" id="cpb" class="btn btn-usd">Copy Link</button>
               </div>
               <div class="mono" id="rpv" style="font-size: 11.5px; color: #7dd3fc; margin-top: 10px; word-break: break-all">
                 ${cfg.botUsername ? `https://t.me/${botUserEsc}?start=ref_YOURCODE` : 'Configure TELEGRAM_BOT_USERNAME to generate live invite links'}
@@ -1635,7 +1635,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
                 <div class="trophy-banner">
                   <img
                     src="https://cdn.jsdelivr.net/gh/exobon/Dtonpay@main/apps/landing/assets/ton-trophy.jpg"
-                    alt="3D glass blue trophy and TON diamond reward badge"
+                    alt="3D glass blue trophy and reward badge"
                     loading="lazy"
                   />
                   <div style="flex: 1">
@@ -1644,7 +1644,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
                       Top-Referrer Contest
                     </h2>
                     <div class="mono" style="font-size: 11.5px; color: var(--muted); margin-top: 4px">
-                      150 TON Contest Share • Top 10 Eligible
+                      1,000 USD Contest Share • Top 10 Eligible
                     </div>
                   </div>
                 </div>
@@ -1654,26 +1654,26 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
                     <span class="check-circle">✓</span>
                     <span>Total Campaign Reward Pool</span>
                   </div>
-                  <span class="badge badge-ton">1,000 TON</span>
+                  <span class="badge badge-usd">10,000 USD</span>
                 </div>
                 <div class="neo-row">
                   <div class="neo-row-left">
                     <span class="check-circle">✓</span>
                     <span>Dedicated Top-10 Contest</span>
                   </div>
-                  <span class="badge badge-ton">150 TON</span>
+                  <span class="badge badge-usd">1,000 USD</span>
                 </div>
                 <div class="neo-row">
                   <div class="neo-row-left">
                     <span class="check-circle">✓</span>
                     <span>Ranking Rule</span>
                   </div>
-                  <span class="badge badge-ton">Qualified Only</span>
+                  <span class="badge badge-usd">Qualified Only</span>
                 </div>
 
                 <p class="pool-explain">
-                  <strong>How the pools relate:</strong> 1,000 TON total campaign reward pool,
-                  including a dedicated 150 TON Top-10 Referrer Contest.
+                  <strong>How the pools relate:</strong> 10,000 USD total campaign reward pool,
+                  including a dedicated 1,000 USD Top-10 Referrer Contest.
                 </p>
 
                 <h3 style="font-size: 12px; font-weight: 700; color: var(--muted); margin-top: 14px; text-transform: uppercase; letter-spacing: 0.04em">
@@ -1718,14 +1718,14 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
                       Leaderboard opens as soon as the first referrals qualify — claim an early
                       top-10 spot now.
                     </p>
-                    <a href="${botUrlEsc}"${botTargetAttr} class="btn btn-ton" style="padding: 8px 16px; font-size: 12.5px">
+                    <a href="${botUrlEsc}"${botTargetAttr} class="btn btn-usd" style="padding: 8px 16px; font-size: 12.5px">
                       Start Referring →
                     </a>
                   </div>
                 </div>
                 <div style="margin-top: 14px; display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); gap: 8px; flex-wrap: wrap">
                   <span id="lbq">Early Access Open</span>
-                  <a href="${botUrlEsc}"${botTargetAttr} style="color: var(--ton-dark); font-weight: 700; text-decoration: none">
+                  <a href="${botUrlEsc}"${botTargetAttr} style="color: var(--usd-dark); font-weight: 700; text-decoration: none">
                     Climb the board →
                   </a>
                 </div>
@@ -1739,7 +1739,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
                 <div class="payout-steps">
                   <div class="payout-step">
                     <span class="payout-num">1</span>
-                    <div><strong>Automatic TON Wallet Validation:</strong> Submit your TON address in the bot (checked before saving).</div>
+                    <div><strong>PayPal Payout Verification:</strong> Submit your PayPal email in the bot (checked before saving).</div>
                   </div>
                   <div class="payout-step">
                     <span class="payout-num">2</span>
@@ -1747,7 +1747,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
                   </div>
                   <div class="payout-step">
                     <span class="payout-num">3</span>
-                    <div><strong>Admin Verification &amp; Delivery:</strong> After review, payouts are sent manually to your TON wallet with an enforced external transaction reference.</div>
+                    <div><strong>Admin Verification &amp; Delivery:</strong> After review, payouts are sent manually to your PayPal account with an enforced payment reference.</div>
                   </div>
                 </div>
               </div>
@@ -1770,16 +1770,16 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
               <div>
                 <div class="p-top">
                   <span class="p-name">Referral Bonus</span>
-                  <span class="badge badge-ton">TOP EARN</span>
+                  <span class="badge badge-usd">TOP EARN</span>
                 </div>
-                <div class="p-price">${initialRef} <span>TON / ref</span></div>
+                <div class="p-price">${initialRef} <span>USD / ref</span></div>
                 <ul class="p-list">
                   <li>• Qualified referrals only</li>
                   <li>• Self-referral blocked</li>
                   <li>• Safe one-time credit</li>
                 </ul>
               </div>
-              <a href="${botUrlEsc}"${botTargetAttr} class="btn btn-ton" style="width: 100%">
+              <a href="${botUrlEsc}"${botTargetAttr} class="btn btn-usd" style="width: 100%">
                 Get Link →
               </a>
             </div>
@@ -1790,7 +1790,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
                   <span class="p-name">Welcome Reward</span>
                   <span class="badge badge-green">ONCE</span>
                 </div>
-                <div class="p-price">${initialWelcome} <span>TON once</span></div>
+                <div class="p-price">${initialWelcome} <span>USD once</span></div>
                 <ul class="p-list">
                   <li>• Credited on /start</li>
                   <li>• Safe one-time registration</li>
@@ -1808,10 +1808,10 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
                   <span class="p-name">Min Withdrawal</span>
                   <span class="badge badge-dark">MANUAL</span>
                 </div>
-                <div class="p-price">${initialMin} <span>TON min</span></div>
+                <div class="p-price">${initialMin} <span>USD min</span></div>
                 <ul class="p-list">
                   <li>• Protected payout reservation</li>
-                  <li>• Automatic TON wallet validation</li>
+                  <li>• PayPal email verification</li>
                   <li>• Real Tx Ref required</li>
                 </ul>
               </div>
@@ -1826,9 +1826,9 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
                   <span class="p-name">Total Pool</span>
                   <span class="badge badge-self">TARGET</span>
                 </div>
-                <div class="p-price">1,000 <span>TON cap</span></div>
+                <div class="p-price">1,000 <span>USD cap</span></div>
                 <ul class="p-list">
-                  <li>• Includes 150 TON contest</li>
+                  <li>• Includes 1,000 USD contest</li>
                   <li>• Not proof of deposit</li>
                   <li>• Verified only by admin</li>
                 </ul>
@@ -1847,12 +1847,12 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
               <h2>Active Campaign Tasks</h2>
               <p>Every task clearly states how it is verified and its qualification purpose.</p>
             </div>
-            <a href="${botUrlEsc}"${botTargetAttr} class="btn btn-ton">Verify in Bot →</a>
+            <a href="${botUrlEsc}"${botTargetAttr} class="btn btn-usd">Verify in Bot →</a>
           </div>
 
           <h3 class="task-group-title">
             <span>Telegram Channel Tasks</span>
-            <span class="badge badge-ton">Instant Telegram Verification</span>
+            <span class="badge badge-usd">Instant Telegram Verification</span>
           </h3>
           <div class="task-grid-tg" style="grid-template-columns: ${tgTasks.length === 1 ? '1fr' : 'repeat(auto-fit, minmax(260px, 1fr))'}">
             ${tgTasksHtml}
@@ -1886,9 +1886,9 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
               </p>
             </details>
             <details class="faq-item">
-              <summary>How do the 1,000 TON campaign pool and 150 TON contest work?</summary>
+              <summary>How do the 10,000 USD campaign pool and 1,000 USD contest work?</summary>
               <p>
-                The total campaign reward pool is 1,000 TON, including a dedicated 150 TON Top-10
+                The total campaign reward pool is 10,000 USD, including a dedicated 1,000 USD Top-10
                 Referrer Contest. Both figures are configurable campaign display targets — not proof
                 of on-chain deposits — until explicitly verified by an administrator.
               </p>
@@ -1933,7 +1933,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
               Dtonpay
             </a>
             <p class="footer-desc">
-              Transparent TON &amp; Telegram Refer &amp; Earn reward program with exact balance
+              Transparent USD &amp; Telegram Refer &amp; Earn reward program with exact balance
               tracking and manual payout review.
             </p>
           </div>
@@ -1963,7 +1963,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
 
     <!-- Mobile-only docked bottom CTA -->
     <div class="mobile-cta-dock">
-      <a href="${botUrlEsc}"${botTargetAttr} class="btn btn-ton">
+      <a href="${botUrlEsc}"${botTargetAttr} class="btn btn-usd">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
           <path d="M21.8 4.6c.3-.9-.5-1.7-1.4-1.4L2.9 9.9c-1 .4-.9 1.8.1 2.1l4.5 1.4 1.7 5.3c.3.9 1.4 1.1 2 .4l2.5-2.5 4.6 3.4c.8.6 1.9.1 2.1-.8L21.8 4.6ZM9.3 13.1l8.6-5.4c.2-.1.4.2.2.3l-7.1 6.4-.3 3.2-1.4-4.5Z"/>
         </svg>
@@ -1997,18 +1997,18 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
           tag: '● SAFE ONE-TIME REGISTRATION',
           title: 'Welcome Bonus on Start',
           desc: 'One-time welcome credit & your personal referral link',
-          val: '+${initialWelcome} TON',
+          val: '+${initialWelcome} USD',
         },
         refer: {
           tag: '● REFER & EARN • QUALIFIED',
           title: 'Qualified Referral Credit',
           desc: 'Awarded once after your friend completes 1 task',
-          val: '+${initialRef} TON',
+          val: '+${initialRef} USD',
         },
         withdraw: {
           tag: '● PAYOUT • MANUAL REVIEW',
           title: 'Protected Payout Reservation',
-          desc: 'Automatic TON wallet validation + enforced Tx Ref',
+          desc: 'PayPal email verification + enforced Tx Ref',
           val: 'PENDING → PAID',
         },
       };
@@ -2030,17 +2030,17 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
       const wt = document.getElementById('wt');
       const ct = document.getElementById('ct');
       const cn = document.getElementById('cn');
-      const fmtTon = (n) => {
+      const fmtUsd = (n) => {
         const w = n / 1_000_000_000n;
         const f = (n % 1_000_000_000n).toString().padStart(9, '0').replace(/0+$/, '');
-        return w + (f ? '.' + f : '') + ' TON';
+        return w + (f ? '.' + f : '') + ' USD';
       };
       const upd = () => {
         const r = BigInt(rs.value);
         const t = (wt.checked ? 3_000_000n : 0n) + r * 5_000_000n;
         rc.textContent = r.toString();
-        ct.textContent = fmtTon(t);
-        cn.textContent = t.toLocaleString('en-US') + ' nanoTON';
+        ct.textContent = fmtUsd(t);
+        cn.textContent = t.toLocaleString('en-US') + ' micro-USD';
       };
       rs.addEventListener('input', upd);
       wt.addEventListener('change', upd);
@@ -2084,9 +2084,9 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
           if (!j || !j.success) return;
           const d = j.data;
           if (d.campaign) {
-            document.getElementById('kpiWelcome').textContent = d.campaign.welcomeRewardTon + ' TON';
-            document.getElementById('kpiRef').textContent = d.campaign.referralRewardTon + ' TON';
-            document.getElementById('kpiMin').textContent = d.campaign.minWithdrawalTon + ' TON';
+            document.getElementById('kpiWelcome').textContent = d.campaign.welcomeRewardUsd + ' USD';
+            document.getElementById('kpiRef').textContent = d.campaign.referralRewardUsd + ' USD';
+            document.getElementById('kpiMin').textContent = d.campaign.minWithdrawalUsd + ' USD';
           }
           if (typeof d.totalUsers === 'number' && d.totalUsers >= 10) {
             document.getElementById('kpiUsers').textContent = d.totalUsers.toString();
@@ -2118,7 +2118,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
             p.textContent = 'Leaderboard opens as soon as the first referrals qualify — claim an early top-10 spot now.';
             const a = document.createElement('a');
             a.href = ctaUrl;
-            a.className = 'btn btn-ton';
+            a.className = 'btn btn-usd';
             a.style.cssText = 'padding:8px 16px;font-size:12.5px';
             a.textContent = 'Start Referring →';
             empty.append(p, a);
@@ -2134,7 +2134,7 @@ export function renderLandingHtml(env, stats, activeTasks = []) {
             left.appendChild(rank);
             left.appendChild(document.createTextNode('  ' + String(i.displayName ?? '')));
             const badge = document.createElement('span');
-            badge.className = 'badge badge-ton';
+            badge.className = 'badge badge-usd';
             badge.textContent = String(i.qualifiedReferrals ?? 0) + ' qualified';
             row.append(left, badge);
             box.appendChild(row);
@@ -2171,7 +2171,7 @@ export function renderLegalPage(title, sections, env) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230098EA'/%3E%3Cpath d='M16 25.6L6.6 10c-.7-1.1.1-2.5 1.4-2.5h16c1.3 0 2.1 1.4 1.4 2.5L16 25.6z' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M16 7.5v18.1' stroke='%23fff' stroke-width='2.1' stroke-linecap='round'/%3E%3C/svg%3E" />
     <title>${escapeHtml(title)} — Dtonpay</title>
-    <meta name="description" content="${escapeHtml(title)} for the Dtonpay TON &amp; Telegram Refer &amp; Earn program." />
+    <meta name="description" content="${escapeHtml(title)} for the Dtonpay USD &amp; Telegram Refer &amp; Earn program." />
     <style>
       *{box-sizing:border-box;margin:0;padding:0}
       body{font-family:Inter,system-ui,-apple-system,sans-serif;background:#f7fafd;color:#071426;line-height:1.65;padding:32px 20px}

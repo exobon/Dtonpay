@@ -1,26 +1,28 @@
-// Exact BigInt TON / nanoTON math, CRC16-XMODEM validation, WebCrypto JWT/PBKDF2, and Telegram initData verification.
+// Exact BigInt USD micro-unit math (1 USD = 1e9 units), PayPal payout validation, WebCrypto JWT/PBKDF2, and Telegram initData verification.
 
-export const NANO_PER_TON = 1_000_000_000n;
+export const NANO_PER_USD = 1_000_000_000n;
 
-export function tonToNano(input) {
+export function usdToNano(input) {
   const s = String(input ?? '').trim();
   if (!/^\d+(?:\.\d+)?$/.test(s)) {
-    throw new Error('Invalid TON amount. Use a non-negative decimal string (up to 9 decimals).');
+    throw new Error('Invalid USD amount. Use a non-negative decimal string (up to 9 decimals).');
   }
   const [w = '0', f = ''] = s.split('.');
   if (f.length > 9) {
-    throw new Error('TON amount exceeds 9 decimal places (rounding rejected).');
+    throw new Error('USD amount exceeds 9 decimal places (rounding rejected).');
   }
-  return BigInt(w) * NANO_PER_TON + BigInt(f.padEnd(9, '0'));
+  return BigInt(w) * NANO_PER_USD + BigInt(f.padEnd(9, '0'));
 }
 
-export function nanoToTon(val) {
+export function nanoToUsd(val) {
   const n = BigInt(val ?? 0);
   const neg = n < 0n;
   const abs = neg ? -n : n;
-  const whole = abs / NANO_PER_TON;
-  const frac = (abs % NANO_PER_TON).toString().padStart(9, '0').replace(/0+$/, '');
-  return `${neg ? '-' : ''}${whole}${frac ? '.' + frac : ''}`;
+  const whole = abs / NANO_PER_USD;
+  const frac9 = (abs % NANO_PER_USD).toString().padStart(9, '0');
+  let frac = frac9.slice(0, 4).replace(/0+$/, '');
+  while (frac.length < 2) frac += '0';
+  return `${neg ? '-' : ''}${whole}.${frac}`;
 }
 
 export function crc16Xmodem(bytes) {
@@ -34,34 +36,15 @@ export function crc16Xmodem(bytes) {
   return crc;
 }
 
-export function validateTonAddress(addr) {
-  const s = String(addr ?? '').trim();
-  if (!s) return { valid: false, reason: 'Wallet address cannot be empty.' };
-  if (/^(0|-1):[0-9a-fA-F]{64}$/.test(s)) {
-    return { valid: true, normalized: s.toLowerCase() };
+export function validatePayoutDestination(dest) {
+  const s = String(dest ?? '').trim();
+  if (!s) return { valid: false, reason: 'PayPal email cannot be empty.' };
+  if (s.length > 254 || !/^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(s)) {
+    return { valid: false, reason: 'Enter a valid PayPal email address.' };
   }
-  const urlSafe = s.replace(/\+/g, '-').replace(/\//g, '_');
-  if (!/^[A-Za-z0-9_-]{48}$/.test(urlSafe)) {
-    return { valid: false, reason: 'Expected 48-char TON address (UQ.../EQ...) or raw 0:...' };
-  }
-  try {
-    const b64 = urlSafe.replace(/-/g, '+').replace(/_/g, '/');
-    const bin = atob(b64);
-    if (bin.length !== 36) return { valid: false, reason: 'Invalid address byte length.' };
-    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-    if (![0x11, 0x51, 0x91, 0xd1].includes(bytes[0])) {
-      return { valid: false, reason: 'Unsupported TON address tag.' };
-    }
-    if (bytes[1] !== 0x00 && bytes[1] !== 0xff) {
-      return { valid: false, reason: 'Invalid workchain.' };
-    }
-    const expected = crc16Xmodem(bytes.slice(0, 34));
-    const actual = ((bytes[34] << 8) | bytes[35]) & 0xffff;
-    if (expected !== actual) return { valid: false, reason: 'TON address checksum failed.' };
-    return { valid: true, normalized: urlSafe };
-  } catch {
-    return { valid: false, reason: 'Could not decode TON address.' };
-  }
+  const tld = s.split('.').pop();
+  if (!tld || tld.length < 2) return { valid: false, reason: 'Enter a valid PayPal email address.' };
+  return { valid: true, normalized: s.toLowerCase() };
 }
 
 export function b64urlEncode(bytes) {

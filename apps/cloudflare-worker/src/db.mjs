@@ -1,6 +1,6 @@
 // D1 database helpers, immutable ledger operations, referral qualification, and game state management.
 
-import { nanoToTon } from './crypto.mjs';
+import { nanoToUsd } from './crypto.mjs';
 import { nowIso } from './http.mjs';
 
 export const ROLE_RANK = { SUPPORT: 1, ADMIN: 2, SUPER_ADMIN: 3 };
@@ -13,12 +13,12 @@ export const WD_TRANS = {
 
 export const SPIN_REWARDS = [10, 25, 50, 100, 150, 250];
 export const SPIN_WEIGHTS = [28, 25, 20, 15, 8, 4];
-export const AD_DAILY_LIMIT = 6;
-export const AD_COOLDOWN_SEC = 45;
-export const AD_REWARD_NANO = 200000n;
+export const AD_DAILY_LIMIT = 10;
+export const AD_COOLDOWN_SEC = 30;
+export const AD_REWARD_NANO = 10_000_000n; // $0.01 per rewarded ad
 export const GAME_TAP_DAILY_CAP = 5000;
 export const GAME_REDEEM_POINTS = 1000;
-export const GAME_REDEEM_NANO = 1_000_000n;
+export const GAME_REDEEM_NANO = 10_000_000n; // 1,000 pts = $0.01
 export const GAME_REDEEM_DAILY_CAP = 5;
 export const FLAPPY_FREE_PER_DAY = 5;
 export const FLAPPY_TOTAL_PER_DAY = 10;
@@ -65,11 +65,11 @@ export function formatSettings(s) {
     minWithdrawalNano: String(s.min_withdrawal_nano),
     displayRewardPoolNano: String(s.display_reward_pool_nano),
     contestPrizePoolNano: String(s.contest_prize_pool_nano),
-    welcomeRewardTon: nanoToTon(s.welcome_reward_nano),
-    referralRewardTon: nanoToTon(s.referral_reward_nano),
-    minWithdrawalTon: nanoToTon(s.min_withdrawal_nano),
-    displayRewardPoolTon: nanoToTon(s.display_reward_pool_nano),
-    contestPrizePoolTon: nanoToTon(s.contest_prize_pool_nano),
+    welcomeRewardUsd: nanoToUsd(s.welcome_reward_nano),
+    referralRewardUsd: nanoToUsd(s.referral_reward_nano),
+    minWithdrawalUsd: nanoToUsd(s.min_withdrawal_nano),
+    displayRewardPoolUsd: nanoToUsd(s.display_reward_pool_nano),
+    contestPrizePoolUsd: nanoToUsd(s.contest_prize_pool_nano),
     contestWinnerCount: s.contest_winner_count,
     requireTaskForReferralQualification: Boolean(s.require_task_for_referral),
     minTasksForReferralQualification: s.min_tasks_for_referral,
@@ -109,10 +109,10 @@ export async function getUserBalance(db, userId) {
     pendingWithdrawalNano: pending.toString(),
     lifetimeRewardsNano: lifetime.toString(),
     referralRewardsNano: referral.toString(),
-    availableTon: nanoToTon(available),
-    pendingWithdrawalTon: nanoToTon(pending),
-    lifetimeRewardsTon: nanoToTon(lifetime),
-    referralRewardsTon: nanoToTon(referral),
+    availableUsd: nanoToUsd(available),
+    pendingWithdrawalUsd: nanoToUsd(pending),
+    lifetimeRewardsUsd: nanoToUsd(lifetime),
+    referralRewardsUsd: nanoToUsd(referral),
   };
 }
 
@@ -144,7 +144,7 @@ export function genRefCode(tgId) {
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('')
     .toUpperCase();
-  return `TON${BigInt(tgId).toString(36).toUpperCase().slice(-4)}${rnd}`;
+  return `USD${BigInt(tgId).toString(36).toUpperCase().slice(-4)}${rnd}`;
 }
 
 export async function getLeaderboard(db, limit = 10) {
@@ -253,7 +253,7 @@ export async function registerUser(db, input) {
       type: 'WELCOME_REWARD',
       amountNano: BigInt(settings.welcome_reward_nano),
       idempotencyKey: `welcome:${user.id}`,
-      description: `Welcome reward (${nanoToTon(settings.welcome_reward_nano)} TON)`,
+      description: `Welcome reward (${nanoToUsd(settings.welcome_reward_nano)} USD)`,
       refType: 'USER',
       refId: user.id,
     });
@@ -299,7 +299,7 @@ export async function tryQualifyReferral(db, referredUserId, settings) {
     type: 'REFERRAL_REWARD',
     amountNano: amt,
     idempotencyKey: `referral:${ref.id}`,
-    description: `Qualified referral reward (${nanoToTon(amt)} TON)`,
+    description: `Qualified referral reward (${nanoToUsd(amt)} USD)`,
     refType: 'REFERRAL',
     refId: ref.id,
   });
@@ -311,7 +311,7 @@ export async function tryQualifyReferral(db, referredUserId, settings) {
       )
       .bind(Number(amt), ts, ts, ref.id)
       .run();
-    return { qualified: true, referrerTelegramId: referrer.telegram_id, amountTon: nanoToTon(amt) };
+    return { qualified: true, referrerTelegramId: referrer.telegram_id, amountUsd: nanoToUsd(amt) };
   }
   return false;
 }
@@ -358,7 +358,7 @@ export async function getGameState(db, userId, td, ts) {
     tapsToday,
     dailyCap: GAME_TAP_DAILY_CAP,
     redeemRatePoints: GAME_REDEEM_POINTS,
-    redeemRateTon: nanoToTon(GAME_REDEEM_NANO),
+    redeemRateUsd: nanoToUsd(GAME_REDEEM_NANO),
     lastEnergyAt: nextLastEnergyAt,
   };
 }

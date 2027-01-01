@@ -1,9 +1,9 @@
 // Telegram Mini App API route handlers (/api/v1/tma/*).
 
 import {
-  nanoToTon,
-  tonToNano,
-  validateTonAddress,
+  nanoToUsd,
+  usdToNano,
+  validatePayoutDestination,
   verifyTelegramInitData,
 } from '../crypto.mjs';
 import {
@@ -97,7 +97,7 @@ export async function handleTmaRoute(req, env, path, method) {
         type: 'WELCOME_REWARD',
         amountNano: BigInt(s.welcome_reward_nano),
         idempotencyKey: `welcome:${usr.id}`,
-        description: `Welcome reward (${nanoToTon(s.welcome_reward_nano)} TON)`,
+        description: `Welcome reward ($${nanoToUsd(s.welcome_reward_nano)})`,
         refType: 'USER',
         refId: usr.id,
       });
@@ -186,7 +186,7 @@ export async function handleTmaRoute(req, env, path, method) {
         dailyLimit: AD_DAILY_LIMIT,
         remaining: Math.max(0, AD_DAILY_LIMIT - used),
         cooldownSeconds,
-        rewardTon: nanoToTon(AD_REWARD_NANO),
+        rewardUsd: nanoToUsd(AD_REWARD_NANO),
       },
       tasks: activeTasks.map((t) => ({
         id: t.id,
@@ -194,11 +194,11 @@ export async function handleTmaRoute(req, env, path, method) {
         type: t.type,
         verificationMethod: t.verification_method,
         targetUrl: t.target_url,
-        rewardTon: nanoToTon(t.reward_nano),
+        rewardUsd: nanoToUsd(t.reward_nano),
         completed: doneSet.has(t.id),
       })),
       history: (histR?.results || []).map((h) => ({
-        amountTon: nanoToTon(h.amount_nano),
+        amountUsd: nanoToUsd(h.amount_nano),
         description: h.description,
         createdAt: h.created_at,
       })),
@@ -217,7 +217,7 @@ export async function handleTmaRoute(req, env, path, method) {
       .bind(usr.id)
       .first();
     const sk = last && last.check_date === yd ? Number(last.streak) + 1 : 1;
-    const sch = [500000n, 700000n, 900000n, 1100000n, 1300000n, 1500000n, 2000000n];
+    const sch = [10_000_000n, 15_000_000n, 20_000_000n, 25_000_000n, 30_000_000n, 40_000_000n, 100_000_000n]; // $0.01 → $0.10 on Day 7
     const rw = sch[Math.min(sk, 7) - 1];
     const ins = await db
       .prepare(
@@ -233,11 +233,11 @@ export async function handleTmaRoute(req, env, path, method) {
       type: 'DAILY_CHECKIN',
       amountNano: rw,
       idempotencyKey: ik,
-      description: `Daily check-in streak Day ${sk} (${nanoToTon(rw)} TON)`,
+      description: `Daily check-in streak Day ${sk} ($${nanoToUsd(rw)})`,
       refType: 'DAILY_CHECKIN',
       refId: td,
     });
-    return ok({ streak: sk, rewardTon: nanoToTon(rw) });
+    return ok({ streak: sk, rewardUsd: nanoToUsd(rw) });
   }
 
   if (method === 'POST' && path === '/api/v1/tma/ad-reward') {
@@ -275,11 +275,11 @@ export async function handleTmaRoute(req, env, path, method) {
       type: 'AD_REWARD',
       amountNano: AD_REWARD_NANO,
       idempotencyKey: ik,
-      description: `Rewarded ad (${prov})`,
+      description: `Rewarded ad (${prov}) — $${nanoToUsd(AD_REWARD_NANO)}`,
       refType: 'AD_VIEW',
       refId: td,
     });
-    return ok({ rewardTon: nanoToTon(AD_REWARD_NANO), remaining: Math.max(0, AD_DAILY_LIMIT - used - 1) });
+    return ok({ rewardUsd: nanoToUsd(AD_REWARD_NANO), remaining: Math.max(0, AD_DAILY_LIMIT - used - 1) });
   }
 
   const tvMatch = path.match(/^\/api\/v1\/tma\/tasks\/([^/]+)\/verify$/);
@@ -339,7 +339,7 @@ export async function handleTmaRoute(req, env, path, method) {
     if (qual?.referrerTelegramId) {
       await tgCall(env.TELEGRAM_BOT_TOKEN, 'sendMessage', {
         chat_id: qual.referrerTelegramId,
-        text: `🎉 Your referral just verified! +${qual.amountTon} TON credited.`,
+        text: `🎉 Your referral just verified! +$${qual.amountUsd} credited to your Dtonpay balance.`,
       }).catch(() => {});
     }
     return ok({ message: 'Task verified!' });
@@ -353,15 +353,15 @@ export async function handleTmaRoute(req, env, path, method) {
     const b = await req.json().catch(() => ({}));
     let amountNano;
     try {
-      amountNano = tonToNano(b.amountTon);
+      amountNano = usdToNano(b.amountUsd);
       if (amountNano <= 0n) throw new Error('Must be > 0');
     } catch (e) {
       return fail('VALIDATION_ERROR', e.message, 400);
     }
-    const v = validateTonAddress(b.walletAddress);
+    const v = validatePayoutDestination(b.paypalEmail ?? b.walletAddress);
     if (!v.valid) return fail('VALIDATION_ERROR', v.reason, 400);
     if (amountNano < BigInt(s.min_withdrawal_nano)) {
-      return fail('VALIDATION_ERROR', `Minimum withdrawal is ${nanoToTon(s.min_withdrawal_nano)} TON.`, 400);
+      return fail('VALIDATION_ERROR', `Minimum withdrawal is $${nanoToUsd(s.min_withdrawal_nano)}.`, 400);
     }
     const pend = await db
       .prepare("SELECT COUNT(*) AS c FROM withdrawals WHERE user_id = ? AND status = 'PENDING'")
@@ -372,7 +372,7 @@ export async function handleTmaRoute(req, env, path, method) {
     }
     const bal = await getUserBalance(db, usr.id);
     if (amountNano > BigInt(bal.availableNano)) {
-      return fail('CONFLICT', `Insufficient balance. Available: ${bal.availableTon} TON.`, 409);
+      return fail('CONFLICT', `Insufficient balance. Available: $${bal.availableUsd}.`, 409);
     }
     const sh = await db
       .prepare('SELECT id FROM withdrawals WHERE wallet_address = ? AND user_id != ? LIMIT 1')
@@ -390,7 +390,7 @@ export async function handleTmaRoute(req, env, path, method) {
         v.normalized,
         'PENDING',
         `wd_req:${wid}`,
-        sh ? 'Wallet shared with another account — manual review recommended.' : null,
+        sh ? 'PayPal account shared with another account — manual review recommended.' : null,
         ts,
         ts,
       )
@@ -400,7 +400,7 @@ export async function handleTmaRoute(req, env, path, method) {
       type: 'WITHDRAWAL_RESERVE',
       amountNano: -amountNano,
       idempotencyKey: `wd_reserve:${wid}`,
-      description: `Withdrawal reserved (PENDING manual review): ${nanoToTon(amountNano)} TON`,
+      description: `Withdrawal reserved (PENDING manual review): $${nanoToUsd(amountNano)} via PayPal`,
       refType: 'WITHDRAWAL',
       refId: wid,
     });
@@ -503,14 +503,14 @@ export async function handleTmaRoute(req, env, path, method) {
       type: 'GAME_REWARD',
       amountNano: rewardNano,
       idempotencyKey: slotKey,
-      description: `Game redeem: ${costPts} pts → ${nanoToTon(rewardNano)} TON`,
+      description: `Game redeem: ${costPts} pts → $${nanoToUsd(rewardNano)}`,
       refType: 'GAME_REDEEM',
       refId: rid,
     });
     const nextBal = await getUserBalance(db, usr.id);
     return ok({
       redeemedPoints: costPts,
-      rewardTon: nanoToTon(rewardNano),
+      rewardUsd: nanoToUsd(rewardNano),
       points: g.points - costPts,
       balance: nextBal,
     });
@@ -565,7 +565,7 @@ export async function handleTmaRoute(req, env, path, method) {
   if (method === 'POST' && path === '/api/v1/tma/game/flappy-start') {
     const fl = await getFlappyState(db, usr.id, td);
     if (fl.playsToday >= fl.maxTotalPerDay) {
-      return fail('RATE_LIMIT', 'Daily Flappy TON limit reached. Come back tomorrow!', 429);
+      return fail('RATE_LIMIT', 'Daily Flappy reward limit reached. Come back tomorrow!', 429);
     }
     const runId = crypto.randomUUID();
     await db
@@ -595,7 +595,7 @@ export async function handleTmaRoute(req, env, path, method) {
     await db.prepare('DELETE FROM app_assets WHERE key = ?').bind(rKey).run();
     const fl = await getFlappyState(db, usr.id, td);
     if (fl.playsToday >= fl.maxTotalPerDay) {
-      return fail('RATE_LIMIT', 'Daily Flappy TON limit reached. Come back tomorrow!', 429);
+      return fail('RATE_LIMIT', 'Daily Flappy reward limit reached. Come back tomorrow!', 429);
     }
     const isFree = fl.playsToday < fl.maxFreePerDay;
     const src = isFree ? 'FREE' : 'AD';

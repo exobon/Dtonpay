@@ -3,10 +3,10 @@
 import {
   getJwtSecret,
   hashPassword,
-  nanoToTon,
+  nanoToUsd,
   signJwt,
   timingSafeEqualStr,
-  tonToNano,
+  usdToNano,
   verifyPassword,
 } from '../crypto.mjs';
 import {
@@ -137,7 +137,7 @@ export async function handleAdminRoute(req, env, path, method) {
       metrics: {
         totalUsers: Number(u?.c ?? 0),
         qualifiedReferrals: Number(q?.c ?? 0),
-        totalRewardsCreditedTon: nanoToTon(l?.s ?? 0),
+        totalRewardsCreditedUsd: nanoToUsd(l?.s ?? 0),
         pendingWithdrawals: Number(p?.c ?? 0),
         approvedWithdrawals: Number(a?.c ?? 0),
         paidWithdrawals: Number(pd?.c ?? 0),
@@ -202,7 +202,7 @@ export async function handleAdminRoute(req, env, path, method) {
         verificationMethod: t.verification_method,
         targetUrl: t.target_url,
         telegramChatId: t.telegram_chat_id,
-        rewardTon: nanoToTon(t.reward_nano),
+        rewardUsd: nanoToUsd(t.reward_nano),
         isActive: Boolean(t.is_active),
         isArchived: Boolean(t.is_archived),
       })),
@@ -215,7 +215,7 @@ export async function handleAdminRoute(req, env, path, method) {
     if (!b.title || !b.description || !b.type || !b.verificationMethod) {
       return fail('VALIDATION_ERROR', 'title, description, type, verificationMethod required.', 400);
     }
-    const rewardNano = tonToNano(b.rewardTon ?? '0');
+    const rewardNano = usdToNano(b.rewardUsd ?? '0');
     const id = crypto.randomUUID();
     const ts = nowIso();
     await db
@@ -274,8 +274,9 @@ export async function handleAdminRoute(req, env, path, method) {
     return ok({
       items: (results || []).map((w) => ({
         id: w.id,
-        amountTon: nanoToTon(w.amount_nano),
-        walletAddress: w.wallet_address,
+        amountUsd: nanoToUsd(w.amount_nano),
+        paypalEmail: w.wallet_address,
+        payoutMethod: 'PAYPAL',
         status: w.status,
         adminNote: w.admin_note,
         txReference: w.tx_reference,
@@ -320,7 +321,7 @@ export async function handleAdminRoute(req, env, path, method) {
           type: 'WITHDRAWAL_RELEASE',
           amountNano: BigInt(wd.amount_nano),
           idempotencyKey: `wd_release:${wdId}`,
-          description: `Withdrawal rejected — reserved balance released: ${nanoToTon(wd.amount_nano)} TON`,
+          description: `Withdrawal rejected — reserved balance released: $${nanoToUsd(wd.amount_nano)}`,
           refType: 'WITHDRAWAL',
           refId: wdId,
         });
@@ -341,7 +342,7 @@ export async function handleAdminRoute(req, env, path, method) {
         id: c.id,
         title: c.title,
         status: c.status,
-        prizePoolTon: nanoToTon(c.prize_pool_nano),
+        prizePoolUsd: nanoToUsd(c.prize_pool_nano),
         winnerCount: c.winner_count,
       })),
     });
@@ -365,11 +366,11 @@ export async function handleAdminRoute(req, env, path, method) {
       )
       .bind(
         b.campaignName ?? s.campaign_name,
-        Number(b.welcomeRewardTon !== undefined ? tonToNano(b.welcomeRewardTon) : s.welcome_reward_nano),
-        Number(b.referralRewardTon !== undefined ? tonToNano(b.referralRewardTon) : s.referral_reward_nano),
-        Number(b.minWithdrawalTon !== undefined ? tonToNano(b.minWithdrawalTon) : s.min_withdrawal_nano),
-        Number(b.displayRewardPoolTon !== undefined ? tonToNano(b.displayRewardPoolTon) : s.display_reward_pool_nano),
-        Number(b.contestPrizePoolTon !== undefined ? tonToNano(b.contestPrizePoolTon) : s.contest_prize_pool_nano),
+        Number(b.welcomeRewardUsd !== undefined ? usdToNano(b.welcomeRewardUsd) : s.welcome_reward_nano),
+        Number(b.referralRewardUsd !== undefined ? usdToNano(b.referralRewardUsd) : s.referral_reward_nano),
+        Number(b.minWithdrawalUsd !== undefined ? usdToNano(b.minWithdrawalUsd) : s.min_withdrawal_nano),
+        Number(b.displayRewardPoolUsd !== undefined ? usdToNano(b.displayRewardPoolUsd) : s.display_reward_pool_nano),
+        Number(b.contestPrizePoolUsd !== undefined ? usdToNano(b.contestPrizePoolUsd) : s.contest_prize_pool_nano),
         b.isPoolFundingVerified !== undefined ? (b.isPoolFundingVerified ? 1 : 0) : s.is_pool_funding_verified,
         b.welcomeMessage ?? s.welcome_message,
         b.rulesMessage ?? s.rules_message,

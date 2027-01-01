@@ -1,6 +1,6 @@
 // Public page, health, stats, leaderboard, and Telegram webhook route handlers.
 
-import { getJwtSecret, nanoToTon, timingSafeEqualStr } from '../crypto.mjs';
+import { getJwtSecret, nanoToUsd, timingSafeEqualStr } from '../crypto.mjs';
 import {
   formatSettings,
   getActiveTasks,
@@ -34,9 +34,9 @@ export async function handlePublicRoute(req, env, path, method) {
           getActiveTasks(db),
         ]);
         stats = {
-          welcomeRewardTon: nanoToTon(s.welcome_reward_nano),
-          referralRewardTon: nanoToTon(s.referral_reward_nano),
-          minWithdrawalTon: nanoToTon(s.min_withdrawal_nano),
+          welcomeRewardUsd: nanoToUsd(s.welcome_reward_nano),
+          referralRewardUsd: nanoToUsd(s.referral_reward_nano),
+          minWithdrawalUsd: nanoToUsd(s.min_withdrawal_nano),
           totalUsers: Number(uc?.c ?? 0),
         };
         activeTasks = tasks;
@@ -56,7 +56,7 @@ export async function handlePublicRoute(req, env, path, method) {
         [
           {
             h: '1. Information We Store',
-            p: 'When you interact with the Dtonpay Telegram bot, we store your Telegram user ID, optional username and first name, referral attribution, task completion records, reward balance entries, and any TON wallet address you submit for a withdrawal request.',
+            p: 'When you interact with the Dtonpay Telegram bot, we store your Telegram user ID, optional username and first name, referral attribution, task completion records, reward balance entries, and any PayPal email you submit for a withdrawal request.',
           },
           {
             h: '2. How We Use Information',
@@ -64,7 +64,7 @@ export async function handlePublicRoute(req, env, path, method) {
           },
           {
             h: '3. Private Data Protection',
-            p: 'We never request wallet seed phrases or private keys, and we never publish private Telegram IDs or wallet addresses on public leaderboards.',
+            p: 'We never request wallet seed phrases or private keys, and we never publish private Telegram IDs or PayPal payout emails on public leaderboards.',
           },
         ],
         env,
@@ -84,7 +84,7 @@ export async function handlePublicRoute(req, env, path, method) {
           },
           {
             h: '2. Campaign Display Pools',
-            p: 'The displayed 1,000 TON campaign pool and 150 TON Top-10 Referrer Contest pool are configurable campaign targets and are not proof of on-chain deposits.',
+            p: 'The displayed 1,000 USD campaign pool and 150 USD Top-10 Referrer Contest pool are configurable campaign targets and are not proof of on-chain deposits.',
           },
           {
             h: '3. Manual Payout Processing',

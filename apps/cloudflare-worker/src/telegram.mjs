@@ -1,6 +1,6 @@
 // Telegram Bot API client, inline keyboards, and webhook update handlers.
 
-import { nanoToTon, tonToNano, validateTonAddress } from './crypto.mjs';
+import { nanoToUsd, usdToNano, validatePayoutDestination } from './crypto.mjs';
 import {
   creditLedgerOnce,
   getLeaderboard,
@@ -82,14 +82,14 @@ export async function handleTelegramUpdate(update, env) {
       const lines = [
         `🪂 <b>${escapeHtml(reg.settings.campaignName)}</b>`,
         ``,
-        `🎁 Welcome Bonus: <b>${escapeHtml(reg.settings.welcomeRewardTon)} TON</b>` +
+        `🎁 Welcome Bonus: <b>$${escapeHtml(reg.settings.welcomeRewardUsd)}</b>` +
           (reg.welcomeCredited ? ` <i>(credited ✅)</i>` : ''),
-        `👥 Referral: <b>${escapeHtml(reg.settings.referralRewardTon)} TON</b> <i>(per qualified user)</i>`,
-        `📤 Min. Withdrawal: <b>${escapeHtml(reg.settings.minWithdrawalTon)} TON</b>`,
+        `👥 Referral: <b>$${escapeHtml(reg.settings.referralRewardUsd)}</b> <i>(per qualified user)</i>`,
+        `📤 Min. Withdrawal: <b>$${escapeHtml(reg.settings.minWithdrawalUsd)}</b>`,
         ``,
-        `🎁 Reward Pool: <b>${escapeHtml(reg.settings.displayRewardPoolTon)} TON</b> <i>(${poolNote})</i>`,
+        `🎁 Reward Pool: <b>$${escapeHtml(reg.settings.displayRewardPoolUsd)}</b> <i>(${poolNote})</i>`,
         `🏆 Winners: For all valid users`,
-        `🏆 Top ${escapeHtml(reg.settings.contestWinnerCount)} Referrals will share <b>${escapeHtml(reg.settings.contestPrizePoolTon)} TON</b> <i>(${poolNote})</i>`,
+        `🏆 Top ${escapeHtml(reg.settings.contestWinnerCount)} Referrals will share <b>$${escapeHtml(reg.settings.contestPrizePoolUsd)}</b> <i>(${poolNote})</i>`,
         `🛡 Distribution: <i>Manual admin processing (not instant)</i>`,
         ``,
         `———————————————`,
@@ -177,7 +177,7 @@ export async function handleTelegramUpdate(update, env) {
       if (qual && qual.referrerTelegramId) {
         await tgCall(token, 'sendMessage', {
           chat_id: qual.referrerTelegramId,
-          text: `🎉 Your referral just completed a task! +${qual.amountTon} TON credited.`,
+          text: `🎉 Your referral just completed a task! +$${qual.amountUsd} credited.`,
         }).catch(() => {});
       }
       await tgCall(token, 'sendMessage', {
@@ -199,7 +199,7 @@ export async function handleTelegramUpdate(update, env) {
     if (sess) {
       if (sess.stage === 'AWAITING_AMOUNT') {
         try {
-          const nano = tonToNano(text);
+          const nano = usdToNano(text);
           if (nano <= 0n) throw new Error('Amount must be greater than 0.');
         } catch (e) {
           await tgCall(token, 'sendMessage', {
@@ -210,22 +210,22 @@ export async function handleTelegramUpdate(update, env) {
         }
         await db
           .prepare(
-            'UPDATE withdraw_sessions SET stage = ?, amount_ton = ?, updated_at = ? WHERE telegram_id = ?',
+            'UPDATE withdraw_sessions SET stage = ?, amount_usd = ?, updated_at = ? WHERE telegram_id = ?',
           )
           .bind('AWAITING_WALLET', text, nowIso(), tgId)
           .run();
         await tgCall(token, 'sendMessage', {
           chat_id: chatId,
-          text: `Amount noted: ${text} TON.\nNow send your TON wallet address (UQ..., EQ..., or raw 0:...).`,
+          text: `Amount noted: $${text}.\nNow send your PayPal email address.`,
         });
         return;
       }
       if (sess.stage === 'AWAITING_WALLET') {
-        const v = validateTonAddress(text);
+        const v = validatePayoutDestination(text);
         if (!v.valid) {
           await tgCall(token, 'sendMessage', {
             chat_id: chatId,
-            text: `Invalid TON address: ${v.reason}`,
+            text: `Invalid PayPal email: ${v.reason}`,
           });
           return;
         }
@@ -239,11 +239,11 @@ export async function handleTelegramUpdate(update, env) {
           return;
         }
         const settings = await getSettings(db);
-        const amountNano = tonToNano(sess.amount_ton);
+        const amountNano = usdToNano(sess.amount_usd);
         if (amountNano < BigInt(settings.min_withdrawal_nano)) {
           await tgCall(token, 'sendMessage', {
             chat_id: chatId,
-            text: `Minimum withdrawal is ${nanoToTon(settings.min_withdrawal_nano)} TON.`,
+            text: `Minimum withdrawal is $${nanoToUsd(settings.min_withdrawal_nano)}.`,
             reply_markup: mainMenuKb(appUrl),
           });
           return;
@@ -264,7 +264,7 @@ export async function handleTelegramUpdate(update, env) {
         if (amountNano > BigInt(bal.availableNano)) {
           await tgCall(token, 'sendMessage', {
             chat_id: chatId,
-            text: `Insufficient balance. Available: ${bal.availableTon} TON.`,
+            text: `Insufficient balance. Available: $${bal.availableUsd}.`,
             reply_markup: mainMenuKb(appUrl),
           });
           return;
@@ -286,7 +286,7 @@ export async function handleTelegramUpdate(update, env) {
             v.normalized,
             'PENDING',
             `wd_req:${wdId}`,
-            shared ? 'Wallet shared with another account — manual review recommended.' : null,
+            shared ? 'PayPal account shared with another account — manual review recommended.' : null,
             ts,
             ts,
           )
@@ -296,14 +296,14 @@ export async function handleTelegramUpdate(update, env) {
           type: 'WITHDRAWAL_RESERVE',
           amountNano: -amountNano,
           idempotencyKey: `wd_reserve:${wdId}`,
-          description: `Withdrawal reserved (PENDING manual review): ${nanoToTon(amountNano)} TON`,
+          description: `Withdrawal reserved (PENDING manual review): $${nanoToUsd(amountNano)}`,
           refType: 'WITHDRAWAL',
           refId: wdId,
         });
         const nextBal = await getUserBalance(db, user.id);
         await tgCall(token, 'sendMessage', {
           chat_id: chatId,
-          text: `Withdrawal submitted!\nAmount: ${nanoToTon(amountNano)} TON\nWallet: ${v.normalized}\nStatus: PENDING\n\nManual admin processing only (not instant).\nRemaining available balance: ${nextBal.availableTon} TON`,
+          text: `Withdrawal submitted!\nAmount: $${nanoToUsd(amountNano)}\nPayPal: ${v.normalized}\nStatus: PENDING\n\nManual admin processing only (not instant).\nRemaining available balance: $${nextBal.availableUsd}`,
           reply_markup: mainMenuKb(appUrl),
         });
       }
@@ -402,7 +402,7 @@ export async function handleTelegramUpdate(update, env) {
       if (qual && qual.referrerTelegramId) {
         await tgCall(token, 'sendMessage', {
           chat_id: qual.referrerTelegramId,
-          text: `🎉 Your referral just verified! +${qual.amountTon} TON credited to your balance.`,
+          text: `🎉 Your referral just verified! +$${qual.amountUsd} credited to your balance.`,
         }).catch(() => {});
       }
       const bal = await getUserBalance(db, user.id);
@@ -411,7 +411,7 @@ export async function handleTelegramUpdate(update, env) {
         text: [
           '✅ <b>Verification Complete!</b>',
           '',
-          `💰 Available Balance: <code>${escapeHtml(bal.availableTon)} TON</code>`,
+          `💰 Available Balance: <code>$${escapeHtml(bal.availableUsd)}</code>`,
           'Use the menu below to claim Daily Check-In, view tasks, invite friends, or request a withdrawal.',
         ].join('\n'),
         parse_mode: 'HTML',
@@ -437,15 +437,15 @@ export async function handleTelegramUpdate(update, env) {
         .bind(user.id)
         .all();
       const lines = [
-        'Your TON Balance',
-        `Available: ${bal.availableTon} TON`,
-        `Pending Withdrawal: ${bal.pendingWithdrawalTon} TON`,
-        `Lifetime Rewards: ${bal.lifetimeRewardsTon} TON`,
-        `Referral Rewards: ${bal.referralRewardsTon} TON`,
+        'Your USD Balance',
+        `Available: $${bal.availableUsd}`,
+        `Pending Withdrawal: $${bal.pendingWithdrawalUsd}`,
+        `Lifetime Rewards: $${bal.lifetimeRewardsUsd}`,
+        `Referral Rewards: $${bal.referralRewardsUsd}`,
         '',
         'Recent Balance History:',
         ...(hist?.length
-          ? hist.map((h) => `• ${nanoToTon(h.amount_nano)} TON — ${h.description}`)
+          ? hist.map((h) => `• $${nanoToUsd(h.amount_nano)} — ${h.description}`)
           : ['No entries yet.']),
       ];
       await tgCall(token, 'sendMessage', {
@@ -475,7 +475,7 @@ export async function handleTelegramUpdate(update, env) {
           '',
           `Total Invited: ${inv?.c ?? 0}`,
           `Qualified Referrals: ${qual?.c ?? 0}`,
-          `Referral Rewards Earned: ${bal.referralRewardsTon} TON`,
+          `Referral Rewards Earned: $${bal.referralRewardsUsd}`,
         ].join('\n'),
         reply_markup: { inline_keyboard: [[{ text: 'Back to Menu', callback_data: 'menu:main' }]] },
       });
@@ -492,7 +492,7 @@ export async function handleTelegramUpdate(update, env) {
           chat_id: chatId,
           text: [
             'Daily Check-In Already Claimed',
-            `Today (${today} UTC): +${nanoToTon(existing.reward_nano)} TON`,
+            `Today (${today} UTC): +$${nanoToUsd(existing.reward_nano)}`,
             `Current Streak: ${existing.streak} day(s)`,
             '',
             'Come back after 00:00 UTC tomorrow to continue your streak!',
@@ -519,7 +519,7 @@ export async function handleTelegramUpdate(update, env) {
             type: 'DAILY_CHECKIN',
             amountNano: rewardNano,
             idempotencyKey: idempKey,
-            description: `Daily check-in streak Day ${streak} (${nanoToTon(rewardNano)} TON)`,
+            description: `Daily check-in streak Day ${streak} ($${nanoToUsd(rewardNano)})`,
             refType: 'DAILY_CHECKIN',
             refId: today,
           });
@@ -529,10 +529,10 @@ export async function handleTelegramUpdate(update, env) {
           chat_id: chatId,
           text: [
             `Daily Check-In Complete! (Day ${streak})`,
-            `Reward Credited: +${nanoToTon(rewardNano)} TON`,
-            `Available Balance: ${bal.availableTon} TON`,
+            `Reward Credited: +$${nanoToUsd(rewardNano)}`,
+            `Available Balance: $${bal.availableUsd}`,
             '',
-            'Keep checking in every UTC day for bigger rewards (Day 7+ cap: 0.002 TON/day).',
+            'Keep checking in every UTC day for bigger rewards (Day 7+ cap: $0.10/day).',
           ].join('\n'),
           reply_markup: { inline_keyboard: [[{ text: 'Back to Menu', callback_data: 'menu:main' }]] },
         });
@@ -542,7 +542,7 @@ export async function handleTelegramUpdate(update, env) {
       const settings = await getSettings(db);
       const lines = [
         'Top Referrers Leaderboard (Qualified Only)',
-        `Displayed Contest Pool: ${nanoToTon(settings.contest_prize_pool_nano)} TON (Top ${settings.contest_winner_count})`,
+        `Displayed Contest Pool: $${nanoToUsd(settings.contest_prize_pool_nano)} (Top ${settings.contest_winner_count})`,
         '',
         ...(leaders.length
           ? leaders.map((l) => `${l.rank}. ${l.displayName} — ${l.qualifiedReferrals} qualified`)
@@ -583,7 +583,7 @@ export async function handleTelegramUpdate(update, env) {
       for (const t of tasks || []) {
         const isDone = doneSet.has(t.id);
         const rewardLabel =
-          BigInt(t.reward_nano) > 0n ? `${nanoToTon(t.reward_nano)} TON` : 'Required to Qualify';
+          BigInt(t.reward_nano) > 0n ? `$${nanoToUsd(t.reward_nano)}` : 'Required to Qualify';
         lines.push(`${isDone ? '[DONE]' : '[OPEN]'} ${t.title} — ${rewardLabel}`);
         if (t.target_url) lines.push(`Link: ${t.target_url}`);
         lines.push('');
@@ -699,7 +699,7 @@ export async function handleTelegramUpdate(update, env) {
       if (qRes && qRes.qualified) {
         await tgCall(token, 'sendMessage', {
           chat_id: Number(qRes.referrerTelegramId),
-          text: `A friend you invited has qualified! You earned ${qRes.amountTon} TON.`,
+          text: `A friend you invited has qualified! You earned $${qRes.amountUsd}.`,
         });
       }
       await tgCall(token, 'sendMessage', {
@@ -715,13 +715,13 @@ export async function handleTelegramUpdate(update, env) {
       const s = await getSettings(db);
       await db
         .prepare(
-          'INSERT OR REPLACE INTO withdraw_sessions (telegram_id, stage, amount_ton, updated_at) VALUES (?, ?, NULL, ?)',
+          'INSERT OR REPLACE INTO withdraw_sessions (telegram_id, stage, amount_usd, updated_at) VALUES (?, ?, NULL, ?)',
         )
         .bind(tgId, 'AWAITING_AMOUNT', nowIso())
         .run();
       await tgCall(token, 'sendMessage', {
         chat_id: chatId,
-        text: `Request Withdrawal (Manual Admin Processing)\nAvailable: ${bal.availableTon} TON\nMinimum: ${nanoToTon(s.min_withdrawal_nano)} TON\n\nSend the TON amount to withdraw (e.g. ${nanoToTon(s.min_withdrawal_nano)}).`,
+        text: `Request Withdrawal (Manual Admin Processing)\nAvailable: $${bal.availableUsd}\nMinimum: $${nanoToUsd(s.min_withdrawal_nano)}\n\nSend the USD amount to withdraw (e.g. $${nanoToUsd(s.min_withdrawal_nano)}).`,
         reply_markup: { inline_keyboard: [[{ text: 'Cancel / Back', callback_data: 'menu:main' }]] },
       });
     }

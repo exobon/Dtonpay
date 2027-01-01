@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import worker from './worker.mjs';
+import { nanoToUsd, usdToNano, validatePayoutDestination } from './src/crypto.mjs';
 
 const BOT_TOKEN = '123456:TEST_BOT_TOKEN_FOR_UNIT_TESTS_ONLY';
 const JWT_32 = 'a'.repeat(32);
@@ -27,11 +28,11 @@ function createMockDb() {
       {
         id: 1,
         campaign_name: 'Dtonpay',
-        welcome_reward_nano: 3000000,
-        referral_reward_nano: 5000000,
-        min_withdrawal_nano: 3000000,
-        display_reward_pool_nano: 1000000000000,
-        contest_prize_pool_nano: 150000000000,
+        welcome_reward_nano: 100000000,
+        referral_reward_nano: 250000000,
+        min_withdrawal_nano: 5000000000,
+        display_reward_pool_nano: 10000000000000,
+        contest_prize_pool_nano: 1000000000000,
         contest_winner_count: 10,
         require_task_for_referral: 1,
         min_tasks_for_referral: 1,
@@ -289,7 +290,7 @@ test('prevents replayed daily check-in and spin claims', async () => {
   assert.equal(s2.status, 409);
 });
 
-test('enforces Flappy TON server runId and rejects spoofed instant high scores', async () => {
+test('enforces Flappy server runId and rejects spoofed instant high scores', async () => {
   const env = makeEnv();
   const initData = makeInitData({ id: 3003, username: 'carol', first_name: 'Carol' });
 
@@ -378,4 +379,16 @@ test('enforces JWT_SECRET >= 32 chars, HSTS/CSP headers, and 429 rate limiting',
   }
   assert.equal(lastStatus, 429);
   assert.ok(Number(retryAfter) >= 1);
+});
+
+test('formats USD amounts and validates PayPal payout emails', () => {
+  assert.equal(nanoToUsd(5000000000n), '5.00');
+  assert.equal(nanoToUsd(10000000n), '0.01');
+  assert.equal(nanoToUsd(125000000n), '0.125');
+  assert.equal(nanoToUsd(-250000000n), '-0.25');
+  assert.equal(usdToNano('5'), 5000000000n);
+  assert.equal(usdToNano('0.01'), 10000000n);
+  assert.equal(validatePayoutDestination('Pay@Example.com').normalized, 'pay@example.com');
+  assert.equal(validatePayoutDestination('not-an-email').valid, false);
+  assert.equal(validatePayoutDestination('UQAbcdef123').valid, false);
 });
